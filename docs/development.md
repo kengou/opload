@@ -30,6 +30,9 @@ echo 'CODESIGN_IDENTITY ?= <SHA-1>' > local.mk
 
 [Security](security.md#the-signature) explains what the command is signed with.
 
+To publish a build, log in to Apple's notary service once with
+`xcrun notarytool store-credentials opload-notary`, then run `make app-notarize`.
+
 ## Only the command
 
 The command also works without the app. It needs cgo, so Xcode's command line tools:

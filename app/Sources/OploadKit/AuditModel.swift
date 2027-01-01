@@ -28,7 +28,7 @@ public struct AuditModel: Sendable {
         public let caller: CallerLabel
         /// The caller as it is drawn: see `drawnActor`.
         public let callerName: String
-        /// Amber and a mark in words for a caller that was not traced.
+        /// Amber and a mark in words for a caller that was not fully traced.
         public let callerTone: Tone
         public let callerMark: String?
         /// The whole row, for VoiceOver.
@@ -60,7 +60,7 @@ public struct AuditModel: Sendable {
     /// One program that read a secret, for the detail of an entry.
     public struct Reader: Sendable, Equatable {
         public let name: String
-        public let isTraced: Bool
+        public let traced: Traced
         /// `3 reads, last 18:34:10`.
         public let text: String
     }
@@ -87,7 +87,7 @@ public struct AuditModel: Sendable {
         }
         (records, runs) = Self.folded(passing)
         if let reader {
-            let mark = reader.isTraced ? "" : " (not traced)"
+            let mark = reader.traced.mark.map { " " + $0 } ?? ""
             scope = "Reads by \(CallerLabel.neutralize(reader.name))\(mark)"
         } else {
             scope = secret.map { "for \(CallerLabel.neutralize($0))" } ?? "for all secrets"
@@ -151,7 +151,7 @@ public struct AuditModel: Sendable {
         return order.compactMap { key in
             reads[key].map { count, last in
                 Reader(
-                    name: key.name, isTraced: key.isTraced,
+                    name: key.name, traced: key.traced,
                     text: "\(count) \(count == 1 ? "read" : "reads"), last \(time(last))")
             }
         }
@@ -207,11 +207,11 @@ public struct AuditModel: Sendable {
         if let secret { said.append(secret) }
         said += [answer.text, "asked by \(name)"]
         if let context = caller.context { said.append(context) }
-        if caller.isUntraced { said.append("not traced") }
+        if let words = caller.traced.words { said.append(words) }
         return Row(
             time: time, secret: secret, answer: answer, caller: caller, callerName: name,
             callerTone: caller.isUntraced ? .untraced : .plain,
-            callerMark: caller.isUntraced ? "(not traced)" : nil,
+            callerMark: caller.traced.mark,
             sentence: said.joined(separator: ", "))
     }
 
@@ -391,6 +391,8 @@ public struct AuditModel: Sendable {
         "Otherwise: \"you\" when the shell of your terminal still controls the command, else the program that "
             + "ran it by itself. Shells, the opload command and the login session are skipped; a script or "
             + "program in between is shown after \"via\".",
+        "When a program in between has already exited, Opload goes on with the program or app that macOS "
+            + "says the rest belongs to. Such a caller is marked \"partly traced\".",
     ]
 
     public static let limits = [

@@ -9,16 +9,19 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"opload/responsible"
 )
 
 // traceCaller is traceToken for a process known by its pid alone.
 func traceCaller(pid int) callerInfo {
-	links := walkParents(pid, readProc)
+	links := walkParents(pid, readProc, responsible.PID)
 	classifyLinks(links)
 	return decideCaller(links, launchdLabel)
 }
@@ -114,7 +117,7 @@ func TestCallerParentExitsMidWalk(t *testing.T) {
 			callerTestEnd(t, parent)
 		}
 		return p, err
-	})
+	}, responsible.PID)
 	if len(links) == 0 || links[0].pid != client {
 		t.Fatalf("walk did not start at the client: %d links", len(links))
 	}
@@ -127,6 +130,65 @@ func TestCallerParentExitsMidWalk(t *testing.T) {
 	got := decideCaller(links, launchdLabel)
 	if got.Trace == traceTraced || got.Actor == actorYou {
 		t.Errorf("a chain with a dead parent gave %+v", got)
+	}
+}
+
+// Everything above a daemon has ended. macOS still knows the process it belongs
+// to, and the walk goes on there.
+func TestCallerResumesAtTheResponsibleProcess(t *testing.T) {
+	const claude, daemon, client, tmux = 50, 200, 300, 250
+	process := func(pid, ppid, sid int, start int64, path string) proc {
+		return proc{pid: pid, ppid: ppid, sid: sid, startUS: start, path: path, tty: noTTY}
+	}
+	start := []proc{
+		{pid: 1, sid: 1, version: 7},
+		{pid: claude, ppid: 1, sid: claude, startUS: 10, path: "/opt/claude", tty: noTTY, bornOf: 7},
+		process(daemon, 1, 190, 20, "/opt/daemon"), // its session leader has ended too
+		process(client, daemon, 190, 30, "/opt/opload"),
+	}
+	for _, tc := range []struct {
+		name    string
+		answer  int // of macOS, for the daemon
+		replace proc
+		want    []int
+	}{
+		{"alive", claude, proc{}, []int{client, daemon, claude, 1}},
+		{"itself: the responsible one has ended", daemon, proc{}, []int{client, daemon}},
+		{"no answer", -1, proc{}, []int{client, daemon}},
+		{"launchd", 1, proc{}, []int{client, daemon}},
+		{"ended since", 60, proc{}, []int{client, daemon}},
+		{"the number belongs to a younger process", claude, process(claude, 1, claude, 25, "/opt/other"), []int{client, daemon}},
+		// It outlives whoever started it, and says nothing about who uses it.
+		{"a session server", claude, process(daemon, 1, daemon, 20, "/opt/tmux"), []int{client, daemon}},
+		{"above a session server", claude, process(daemon, tmux, 190, 20, "/opt/bash"), []int{client, daemon, tmux}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			all := map[int]proc{tmux: process(tmux, 1, tmux, 15, "/opt/tmux")}
+			for _, p := range append(slices.Clone(start), tc.replace) {
+				all[p.pid] = p
+			}
+			links := walkParents(client, func(pid int) (proc, error) {
+				if p, ok := all[pid]; ok && pid > 0 {
+					return p, nil
+				}
+				return proc{}, errProcessGone
+			}, func(pid int) int {
+				if pid != daemon && pid != tmux {
+					t.Errorf("asked for %d, whose parent is known", pid)
+				}
+				return tc.answer
+			})
+			var got []int
+			for _, l := range links {
+				got = append(got, l.pid)
+				if want := l.pid == claude; want != (l.reached == reachedResponsible) {
+					t.Errorf("%d was reached by %q", l.pid, l.reached)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -465,7 +527,7 @@ func TestCallerAgentOnTheSameInterpreter(t *testing.T) {
 	if _, err := fmt.Fscan(stdout, &pid); err != nil {
 		t.Fatal(err)
 	}
-	links := walkParents(pid, readProc)
+	links := walkParents(pid, readProc, responsible.PID)
 	if len(links) < 2 || links[1].pid != cmd.Process.Pid {
 		t.Fatalf("the agent is not the parent: %d links", len(links))
 	}

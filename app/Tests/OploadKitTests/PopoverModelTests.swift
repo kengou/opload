@@ -254,7 +254,7 @@ private func failure(_ code: String, _ message: String) -> MonitorState {
         let model = PopoverModel(
             state: .running(pid: 1), status: status(entries: [entry]), snapshot: snapshot([read(at, "A")]),
             now: now)
-        #expect(model.footer == .lastRead(caller: "claude", name: "A", ago: ago, untraced: false))
+        #expect(model.footer == .lastRead(caller: "claude", name: "A", ago: ago, traced: .fully))
     }
 
     @Test func loaded() throws {
@@ -279,7 +279,7 @@ private func failure(_ code: String, _ message: String) -> MonitorState {
         #expect(strip.sentence == "Loaded at 09:02, read 86 times since, forgets at 09:02 tomorrow")
         #expect(
             model.footer
-                == .lastRead(caller: "claude", name: "GITLAB_TOKEN", ago: "2 min ago", untraced: false))
+                == .lastRead(caller: "claude", name: "GITLAB_TOKEN", ago: "2 min ago", traced: .fully))
     }
 
     @Test func oneReadAndNoRead() throws {
@@ -289,7 +289,7 @@ private func failure(_ code: String, _ message: String) -> MonitorState {
         #expect(one.strip?.readsLabel == "1 read so far")
         #expect(one.strip?.forgottenLabel == "forgets 09:02 tomorrow")
         #expect(one.strip?.sentence.contains("read 1 time since") == true)
-        #expect(one.footer == .lastRead(caller: "make", name: "A", ago: "just now", untraced: true))
+        #expect(one.footer == .lastRead(caller: "make", name: "A", ago: "just now", traced: .partly))
 
         let none = PopoverModel(
             state: .running(pid: 1), status: status(entries: [held("A")]), snapshot: snapshot(), now: now)
@@ -593,7 +593,7 @@ private func failure(_ code: String, _ message: String) -> MonitorState {
         let model = PopoverModel(
             state: .running(pid: 1), status: status(entries: [held("A")]),
             snapshot: AuditSnapshot(records: [read], undecodableLines: 0, timeZone: .gmt), now: now)
-        #expect(model.footer == .lastRead(caller: caller, name: "A", ago: "1 min ago", untraced: false))
+        #expect(model.footer == .lastRead(caller: caller, name: "A", ago: "1 min ago", traced: .fully))
     }
 
     @Test func theReasonIsNotShownTwice() {

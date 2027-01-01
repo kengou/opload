@@ -200,8 +200,12 @@ A program can choose its name, and one that types into your terminal looks like 
 The names help you understand the log. They never decide what is allowed.
 
 In the JSON, `actor` is who asked, `via` the program in between, `context` where it
-ran, and `trace` whether the chain of parents was complete (`traced`, `partly` or
-`untraceable`).
+ran, and `trace` how far the chain of parents could be followed:
+
+- `traced`: to its end
+- `partly`: a program in between had already exited. macOS forgets it then, so only the
+  programs around it are known
+- `untraceable`: the chain broke off, and macOS did not know who the rest belonged to
 
 ## The menu bar app
 

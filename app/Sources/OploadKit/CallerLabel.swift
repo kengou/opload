@@ -1,6 +1,31 @@
 // The one place that turns the caller fields of the agent into text. The Go side
 // decides who the caller is (caller*.go); nothing here guesses or renames.
 
+/// How far the agent could follow the chain of processes behind a request. The
+/// larger one is the worse one.
+public enum Traced: Int, Sendable, Hashable, Comparable {
+    case fully, partly, not
+
+    /// A word this app does not know, and none at all, count as not traced.
+    public init(_ trace: String?) {
+        self = trace == "traced" ? .fully : trace == "partly" ? .partly : .not
+    }
+
+    /// Nil for a whole chain: that is the normal case and needs no words.
+    public var words: String? {
+        switch self {
+        case .fully: nil
+        case .partly: "partly traced"
+        case .not: "not traced"
+        }
+    }
+
+    /// Behind a name.
+    public var mark: String? { words.map { "(\($0))" } }
+
+    public static func < (one: Self, other: Self) -> Bool { one.rawValue < other.rawValue }
+}
+
 /// A caller as the app shows it. Attribution only: nothing is allowed or refused
 /// because of a label.
 public struct CallerLabel: Sendable, Hashable {
@@ -14,8 +39,9 @@ public struct CallerLabel: Sendable, Hashable {
     public let context: String?
     /// True only when the actor is exactly `you`: a person typed the command.
     public let isPerson: Bool
+    public let traced: Traced
     /// True when the chain was not fully traced: shown in amber.
-    public let isUntraced: Bool
+    public var isUntraced: Bool { traced != .fully }
 
     /// `claude`, `you via release.sh`: as it is drawn.
     public var name: String { via.map { "\(drawnKey) via \($0)" } ?? drawnKey }
@@ -26,7 +52,7 @@ public struct CallerLabel: Sendable, Hashable {
             actor?.unicodeScalars.elementsEqual(word.unicodeScalars) ?? false
         }
         isPerson = bare == "you"
-        isUntraced = trace != "traced"
+        traced = Traced(trace)
         var logged = ""
         if let named = bare ?? Self.marked(actor) {
             key = named

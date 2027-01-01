@@ -278,20 +278,22 @@ private func reads(_ name: String, _ count: Int, actor: String = "claude") -> [A
     }
 
     // One caller that was not traced says nothing about the rest.
-    @Test func theOthersThatWereNotTracedHaveTheirOwnColumn() {
+    @Test(arguments: [("traced", Traced.partly), ("untraceable", .not)])
+    func theOthersThatWereNotTracedHaveTheirOwnColumn(worst: String, traced: Traced) {
         let callers = ["a", "b", "c", "d", "e", "f", "g", "h"]
         let records = callers.enumerated().flatMap { index, name in
             (0..<(10 - index)).map {
-                record("S", "2026-12-30T08:00:0\($0)Z", actor: name, trace: name == "g" ? "partly" : "traced")
+                record("S", "2026-12-30T08:00:0\($0)Z", actor: name, trace: name == "g" ? "partly" : name == "h" ? worst : "traced")
             }
         }
         let today = model(nil, records)
         #expect(today.columns.map(\.title) == ["a", "b", "c", "d", "e", "others", "others"])
         #expect(today.columns.map(\.isOthers) == [false, false, false, false, false, true, true])
-        #expect(today.columns.map(\.isUntraced) == [false, false, false, false, false, false, true])
-        #expect(today.columns[5].help == "Everybody else: f, h")
-        #expect(today.columns[6].help == "Everybody else: g")
-        #expect(today.rows[0].counts == [10, 9, 8, 7, 6, 8, 4])
+        #expect(today.columns.map(\.traced) == [.fully, .fully, .fully, .fully, .fully, .fully, traced])
+        let isFull = worst == "traced"
+        #expect(today.columns[5].help == (isFull ? "Everybody else: f, h" : "Everybody else: f"))
+        #expect(today.columns[6].help == (isFull ? "Everybody else: g" : "Everybody else: g, h"))
+        #expect(today.rows[0].counts == [10, 9, 8, 7, 6] + (isFull ? [8, 4] : [5, 7]))
     }
 
     @Test func aHeaderKeepsItsMarksWhole() {
@@ -303,7 +305,7 @@ private func reads(_ name: String, _ count: Int, actor: String = "claude") -> [A
         let headers = model(nil, records).columns.map(\.header)
         #expect(headers.map(\.name) == ["you", "you", "you " + String(repeating: "x", count: 50), "helper"])
         #expect(headers.map(\.mark) == [nil, "(program)", "(program)", nil])
-        #expect(headers.map(\.untracedMark) == [nil, nil, nil, "(not traced)"])
+        #expect(headers.map(\.untracedMark) == [nil, nil, nil, "(partly traced)"])
     }
 
     @Test func aColumnOfALookAlikeIsMarked() {

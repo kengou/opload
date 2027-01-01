@@ -104,11 +104,15 @@ private func snapshot(_ reads: [(String, String)]) -> AuditSnapshot {
     }
 
     @Test func untracedUnlessTraced() {
-        for (trace, untraced) in [("traced", false), ("partly", true), ("untraceable", true), ("new", true)] {
+        let expected: [(String, Traced)] = [
+            ("traced", .fully), ("partly", .partly), ("untraceable", .not), ("new", .not),
+        ]
+        for (trace, traced) in expected {
             let label = CallerLabel(actor: "claude", via: nil, context: nil, trace: trace, pname: "x")
-            #expect(label.isUntraced == untraced)
+            #expect(label.traced == traced)
+            #expect(label.isUntraced == (traced != .fully))
         }
-        #expect(CallerLabel(actor: "claude", via: nil, context: nil, trace: nil, pname: "x").isUntraced)
+        #expect(CallerLabel(actor: "claude", via: nil, context: nil, trace: nil, pname: "x").traced == .not)
     }
 
     @Test func hostileCharactersAreReplacedAndLabelsCut() {

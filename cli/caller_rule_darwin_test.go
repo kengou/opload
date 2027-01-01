@@ -27,6 +27,12 @@ func callerTestResumed(l procLink) procLink {
 	return l
 }
 
+// callerTestResponsible marks a link that macOS named when all parents were dead.
+func callerTestResponsible(l procLink) procLink {
+	l.reached = reachedResponsible
+	return l
+}
+
 func callerTestChain(parts ...[]procLink) []procLink {
 	var chain []procLink
 	for _, p := range parts {
@@ -137,6 +143,14 @@ func TestCallerRule(t *testing.T) {
 			callerInfo{Actor: "claude", Via: "release.sh", Trace: traceUntraceable}},
 		{"agent below a dead parent", callerTestChain(client(T), program("claude", T), one(callerTestResumed(callerTestLink(linkShell, "zsh", T))), window),
 			callerInfo{Actor: "claude", Context: "in iTerm2", Trace: tracePartly}},
+		// Everything above it has ended; macOS says which process it belongs to.
+		{"daemon of an agent", callerTestChain(client(none), script(none), one(callerTestResponsible(callerTestLink(linkProgram, "claude", none))), app("Claude"), launchd),
+			callerInfo{Actor: "claude", Via: "release.sh", Context: "in Claude", Trace: tracePartly}},
+		{"daemon from a terminal", callerTestChain(client(none), script(none), one(callerTestResponsible(callerTestLink(linkTerminal, "iTerm2", none))), launchd),
+			callerInfo{Actor: "release.sh", Context: "in iTerm2", Trace: tracePartly}},
+		{"orphaned shell from a terminal", callerTestChain(client(T), shell("zsh", T), one(callerTestResponsible(callerTestLink(linkTerminal, "iTerm2", none))), launchd),
+			callerInfo{Actor: "unknown", Context: "in iTerm2", Trace: tracePartly}},
+
 		// The agent started the server, so nobody typed what runs inside.
 		{"agent starts a session server", callerTestChain(client(T2), shell("zsh", T2), screen, program("claude", T)),
 			callerInfo{Actor: "claude", Context: "in screen", Trace: traceTraced}},

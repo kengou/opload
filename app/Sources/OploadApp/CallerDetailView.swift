@@ -69,7 +69,7 @@ struct CallerDetailContent: View {
                 field("Reason", CallerLabel.neutralize(String(error.prefix(200))))
             }
             field(
-                "Asked by", caller.isUntraced ? "\(row.callerName) (not traced)" : row.callerName,
+                "Asked by", [row.callerName, row.callerMark].compactMap(\.self).joined(separator: " "),
                 caller.isUntraced ? theme.waiting : .primary)
             // A complete chain is the normal case and needs no words.
             if caller.isUntraced || AuditModel.isAgentsOwn(entry) {
@@ -91,9 +91,9 @@ struct CallerDetailContent: View {
         }
         ForEach(Array(readers.enumerated()), id: \.offset) { _, reader in
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(verbatim: reader.isTraced ? reader.name : "\(reader.name) (not traced)")
+                Text(verbatim: [reader.name, reader.traced.mark].compactMap(\.self).joined(separator: " "))
                     .fontWeight(.medium)
-                    .foregroundStyle(reader.isTraced ? .primary : theme.waiting)
+                    .foregroundStyle(reader.traced == .fully ? .primary : theme.waiting)
                 Spacer()
                 Text(verbatim: reader.text)
                     .monospacedDigit()

@@ -90,6 +90,10 @@ opload get GITHUB_TOKEN           # prints one value, for $(...)
 opload shell                      # a shell with every secret set
 ```
 
+After you add a secret, close and reopen the terminals and programs that should use it.
+[Coding agents](docs/reference.md#in-coding-agents) differ in how they get your secrets:
+have yours run `opload check $(opload-list)` to see what works.
+
 Also useful:
 
 | Command | What it does |

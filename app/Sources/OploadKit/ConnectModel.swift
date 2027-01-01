@@ -32,6 +32,8 @@ public final class ConnectModel: Identifiable {
     public nonisolated static let title = "Connect your terminal"
     /// For zsh and bash. The folder comes first, so that no other `opload` wins.
     public nonisolated static let line = "export PATH=\"$HOME/\(TerminalLink.folder):$PATH\"; eval \"$(opload env)\""
+    /// For the shell of another program, which alone knows its functions.
+    public nonisolated static let programCheck = "opload check $(opload-list)"
 
     private var linkState: TerminalLink.State
     private var linkError: String?

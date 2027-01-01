@@ -14,6 +14,7 @@
 //	opload agent start --detached  # start it for a program, answer in JSON
 //	opload config set KEY VALUE    # edit the settings the agent starts with
 //	opload audit --since 7d        # query the activity log
+//	opload check $(opload-list)    # how this program gets the secrets
 //	opload doctor                  # diagnose the setup
 //	opload paths --json            # where the agent and its files are
 //
@@ -87,6 +88,7 @@ Commands:
   agent     run | status | stop the background agent; start --detached for programs
   config    get | set | unset | path of the agent settings file (see: opload config -h)
   audit     query the agent's activity log (see: opload audit -h)
+  check     show how the program it runs in gets the secrets (see: opload check -h)
   doctor    diagnose 1Password/profile/agent setup
   paths     print where the agent and its files are (--json; for programs)
 
@@ -474,6 +476,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runConfig(rest, stdout, stderr)
 	case "audit":
 		return runAudit(rest, stdout, stderr)
+	case "check":
+		return runCheck(rest, stdout, stderr)
 	case "doctor":
 		return runDoctor(rest, stdout, stderr)
 	case "paths":

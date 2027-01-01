@@ -177,6 +177,8 @@ Flags:
 	fmt.Fprintf(stderr, "\nadd to your shell profile:\n  eval \"$(opload env)\"\n")
 	fmt.Fprintf(stderr, "then use secrets lazily (e.g. `%s`, or $%s after first use),\n", strings.ToLower(entries[0].Name), entries[0].Name)
 	fmt.Fprintln(stderr, "or run `opload-warm` once per session to export everything up front.")
+	fmt.Fprintln(stderr, "Close and reopen the terminals and programs that should use a new secret. To see how a")
+	fmt.Fprintln(stderr, "program gets your secrets, have it run `opload check $(opload-list)`.")
 	return nil
 }
 

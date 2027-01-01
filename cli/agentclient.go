@@ -199,6 +199,10 @@ func agentCall(req agentRequest, spawn bool) (*agentResponse, error) {
 
 	conn, err := dialAgent()
 	if err != nil {
+		if errors.Is(err, syscall.EPERM) {
+			return nil, fmt.Errorf("connect to agent: %w — this program runs its commands in a sandbox that keeps them "+
+				"from Opload; allow it to run this command outside its sandbox", err)
+		}
 		if !agentNotRunning(err) {
 			return nil, fmt.Errorf("connect to agent: %w", err)
 		}

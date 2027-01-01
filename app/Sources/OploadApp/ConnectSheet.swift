@@ -1,5 +1,5 @@
-// "Connect your terminal", in three steps: the link, the line, the check. The
-// system draws the sheet.
+// "Connect your terminal", in four steps: the link, the line, the check, and the
+// check for other programs. The system draws the sheet.
 import AppKit
 import OploadKit
 import SwiftUI
@@ -18,9 +18,9 @@ struct ConnectSheet: View {
         .presentationSizing(.fitted)
     }
 
-    private static func copy() {
+    private static func copy(_ line: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(ConnectModel.line, forType: .string)
+        NSPasteboard.general.setString(line, forType: .string)
     }
 }
 
@@ -28,11 +28,9 @@ struct ConnectSheet: View {
 struct ConnectContent: View {
     let screen: ConnectModel.Screen
     var link: () -> Void = {}
-    var copy: () -> Void = {}
+    var copy: (String) -> Void = { _ in }
     var check: () -> Void = {}
     var done: () -> Void = {}
-
-    @State private var isCopied = false
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -50,7 +48,7 @@ struct ConnectContent: View {
                 Text(verbatim: ConnectModel.title)
                     .font(.system(size: 20, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
-                Text("Set this up once. Your shells, and the coding agents you start in them, then get your secrets by name.")
+                Text("Set this up once. Your shells then get your secrets by name, and your coding agents can read them.")
                     .foregroundStyle(theme.secondary)
             }
             step(1, "Make the opload command available", isDone: screen.link.isDone) {
@@ -64,7 +62,7 @@ struct ConnectContent: View {
                 }
             }
             step(2, screen.lineTitle, isDone: isConnected) {
-                line
+                CopyLine(shown: Self.shownLine) { copy(ConnectModel.line) }
                 note(screen.lineNote)
             }
             step(3, "Check the connection", isDone: isConnected) {
@@ -80,6 +78,12 @@ struct ConnectContent: View {
                         ProgressView().controlSize(.small).accessibilityLabel("Checking")
                     }
                 }
+            }
+            step(4, "Check your other programs") {
+                note(
+                    "Have a program run this line, such as your coding agent. It says how the program gets your "
+                        + "secrets. After you add a secret, close and reopen the program first.")
+                CopyLine(shown: ConnectModel.programCheck) { copy(ConnectModel.programCheck) }
             }
             HStack {
                 Spacer(minLength: 0)
@@ -99,29 +103,6 @@ struct ConnectContent: View {
         .padding(.vertical, 20)
         // Escape closes it too; `Done` has Return.
         .onExitCommand(perform: done)
-    }
-
-    private var line: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text(verbatim: Self.shownLine)
-                .font(.system(size: 12, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                copy()
-                isCopied = true
-            } label: {
-                Label(isCopied ? "Copied" : "Copy", systemImage: isCopied ? "checkmark" : "doc.on.doc")
-            }
-            .fixedSize()
-            .help("Copy the line")
-            .accessibilityLabel(isCopied ? "Line copied" : "Copy the line")
-        }
-        .card(padding: 10)
-        .task(id: isCopied) {
-            guard isCopied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-            isCopied = false
-        }
     }
 
     private func outcome(_ result: ConnectModel.Result) -> some View {
@@ -164,5 +145,36 @@ struct ConnectContent: View {
 
     private func failure(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.circle").foregroundStyle(theme.failure)
+    }
+}
+
+/// A line for a shell, and the button that copies it.
+private struct CopyLine: View {
+    let shown: String
+    let copy: () -> Void
+
+    @State private var isCopied = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Text(verbatim: shown)
+                .font(.system(size: 12, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                copy()
+                isCopied = true
+            } label: {
+                Label(isCopied ? "Copied" : "Copy", systemImage: isCopied ? "checkmark" : "doc.on.doc")
+            }
+            .fixedSize()
+            .help("Copy the line")
+            .accessibilityLabel(isCopied ? "Line copied" : "Copy the line")
+        }
+        .card(padding: 10)
+        .task(id: isCopied) {
+            guard isCopied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            isCopied = false
+        }
     }
 }

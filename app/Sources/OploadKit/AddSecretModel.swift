@@ -246,7 +246,8 @@ public final class AddSecretModel: Identifiable {
         let id = { (shortID: String?) in shortID.map { " (id \($0))" } ?? "" }
         let named = CallerLabel.clean(vault.name) + id(vault.shortID)
         return "Adds \(field.inSentence) of \(item.inSentence)\(id(item.shortID)) from the vault \(named). "
-            + "Adding also loads any missing secrets of this profile."
+            + "Adding also loads any missing secrets of this profile. "
+            + "Then close and reopen the terminals and programs that should use it."
     }
 
     public var startProblem: StartProblem? {

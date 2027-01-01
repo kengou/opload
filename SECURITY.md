@@ -1,8 +1,8 @@
 # Security
 
-Please report a vulnerability privately: **Security > Report a vulnerability** in
-this repository, not in a public issue. Never add a real secret, an audit log or
-your profile; names and made-up values are enough.
+Please [report a vulnerability privately](https://github.com/kengou/opload/security/advisories/new),
+not in a public issue. Never add a real secret, an audit log or your profile;
+names and made-up values are enough.
 
 Fixes go to the newest version on `main`. Older versions get none.
 

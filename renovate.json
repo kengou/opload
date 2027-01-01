@@ -5,6 +5,15 @@
     "helpers:pinGitHubActionDigests",
     "customManagers:githubActionsVersions"
   ],
+  "packageRules": [
+    {
+      "description": "One pull request for the small Go library updates: they all change go.mod and go.sum. Major versions and security fixes stay separate.",
+      "matchManagers": ["gomod"],
+      "matchDatasources": ["go"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Go libraries"
+    }
+  ],
   "minimumReleaseAge": "3 days",
   "osvVulnerabilityAlerts": true,
   "postUpdateOptions": ["gomodTidy"]

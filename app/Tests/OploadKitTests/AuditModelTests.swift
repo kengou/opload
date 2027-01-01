@@ -346,13 +346,13 @@ func untracedCallerRowIsAmberAndMarked(trace: String) {
     }
     let snapshot = AuditSnapshot(records: records, undecodableLines: 0, timeZone: utc)
     for (filter, secret) in [(AuditModel.Filter.all, String?.none), (.failed, nil), (.loaded, "S0")] {
-        var count = 0
-        let elapsed = ContinuousClock().measure {
-            count = AuditModel(snapshot: snapshot, filter: filter, secret: secret, now: now).records.count
-        }
-        print("AuditModel 50000 \(filter) \(secret ?? "all"): \(count) rows in \(elapsed)")
+        // The thread's own computing time: on a busy machine it also waits for its turn.
+        let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let count = AuditModel(snapshot: snapshot, filter: filter, secret: secret, now: now).records.count
+        let used = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began)
+        print("AuditModel 50000 \(filter) \(secret ?? "all"): \(count) rows in \(used)")
         #expect(count > 0)
-        #expect(elapsed < .milliseconds(500))
+        #expect(used < .milliseconds(500))
     }
 }
 

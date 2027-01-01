@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "no profile found — run `opload init` to create one (looked at /Users/example/.config/opload/profile.env)",
+  "error_code": "no_profile",
+  "warmed": 0,
+  "failed": 0
+}

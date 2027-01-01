@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "proto": 2,
+  "warmed": 0,
+  "failed": 0,
+  "status": {
+    "pid": 4242,
+    "started_at": "2026-01-02T03:04:05Z",
+    "profile": "/Users/example/.config/opload/profile.env",
+    "ttl_seconds": 86400,
+    "profile_error": "no profile found — run `opload init` to create one (looked at /Users/example/.config/opload/profile.env)",
+    "profile_error_code": "no_profile",
+    "entries": [],
+    "audit_dir": "/Users/example/.local/state/opload",
+    "op_account": "",
+    "prompt_open": false,
+    "clear_on": "off",
+    "lock_watch": "inactive",
+    "cached_values": 0
+  }
+}

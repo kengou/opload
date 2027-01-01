@@ -1,0 +1,18 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "reload failed for all 3 entries: 1Password did not approve; close any 1Password prompt that is still open, then try again; cached values kept",
+  "error_code": "not_signed_in",
+  "warmed": 0,
+  "failed": 3,
+  "errors": {
+    "DEPLOY_TOKEN": "1Password did not approve; close any 1Password prompt that is still open, then try again",
+    "JIRA_TOKEN": "not fetched — batch stopped at DEPLOY_TOKEN: 1Password did not approve; close any 1Password prompt that is still open, then try again",
+    "MAIL_PASSWORD": "not fetched — batch stopped at DEPLOY_TOKEN: 1Password did not approve; close any 1Password prompt that is still open, then try again"
+  },
+  "error_codes": {
+    "DEPLOY_TOKEN": "not_signed_in",
+    "JIRA_TOKEN": "not_signed_in",
+    "MAIL_PASSWORD": "not_signed_in"
+  }
+}

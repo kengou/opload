@@ -1,0 +1,103 @@
+{
+  "ok": true,
+  "proto": 2,
+  "error": "x",
+  "error_code": "x",
+  "value": "x",
+  "values": {
+    "x": "x"
+  },
+  "warmed": 1,
+  "failed": 1,
+  "errors": {
+    "x": "x"
+  },
+  "error_codes": {
+    "x": "x"
+  },
+  "status": {
+    "pid": 4242,
+    "started_at": "2026-01-02T03:04:05Z",
+    "profile": "x",
+    "ttl_seconds": 1,
+    "profile_error": "x",
+    "profile_error_code": "x",
+    "entries": [
+      {
+        "name": "x",
+        "vault": "x",
+        "title": "x",
+        "cached_at": "x",
+        "expires_at": "x",
+        "fresh": true,
+        "last_error": "x",
+        "last_error_code": "x",
+        "last_error_at": "x"
+      }
+    ],
+    "profile_change": {
+      "added": [
+        "x"
+      ],
+      "removed": [
+        "x"
+      ],
+      "changed": [
+        "x"
+      ],
+      "usable": true
+    },
+    "fetching": {
+      "since": "x",
+      "kind": "x",
+      "actor": "x",
+      "via": "x"
+    },
+    "audit_dir": "x",
+    "op_account": "x",
+    "prompt_open": true,
+    "clear_on": "x",
+    "lock_watch": "x",
+    "cached_values": 1
+  },
+  "cleared": 1,
+  "ignored": "x",
+  "cancelled": true,
+  "vaults": [
+    {
+      "id": "x",
+      "name": "x"
+    }
+  ],
+  "items": [
+    {
+      "id": "x",
+      "title": "x",
+      "category": "x",
+      "in_profile": true
+    }
+  ],
+  "fields": [
+    {
+      "id": "x",
+      "label": "x",
+      "section": "x",
+      "section_id": "x",
+      "type": "x",
+      "suggested": true,
+      "cacheable": true
+    }
+  ],
+  "suggested_name": "x",
+  "name": "x",
+  "added": true,
+  "removed": true,
+  "renamed": true,
+  "checks": [
+    {
+      "id": "x",
+      "status": "x",
+      "detail": "x"
+    }
+  ]
+}

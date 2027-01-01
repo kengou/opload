@@ -1,0 +1,18 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "the load was cancelled",
+  "error_code": "cancelled",
+  "warmed": 0,
+  "failed": 3,
+  "errors": {
+    "DEPLOY_TOKEN": "the load was cancelled",
+    "JIRA_TOKEN": "not fetched — batch stopped at DEPLOY_TOKEN: the load was cancelled",
+    "MAIL_PASSWORD": "not fetched — batch stopped at DEPLOY_TOKEN: the load was cancelled"
+  },
+  "error_codes": {
+    "DEPLOY_TOKEN": "cancelled",
+    "JIRA_TOKEN": "cancelled",
+    "MAIL_PASSWORD": "cancelled"
+  }
+}

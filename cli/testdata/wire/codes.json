@@ -1,0 +1,32 @@
+{
+  "error_codes": [
+    "app_missing",
+    "app_unreachable",
+    "bad_profile",
+    "bad_request",
+    "bad_settings",
+    "cancelled",
+    "cleared",
+    "empty_profile",
+    "internal",
+    "lock_watch_unavailable",
+    "locked",
+    "name_taken",
+    "no_account",
+    "no_profile",
+    "not_confirmed",
+    "not_signed_in",
+    "op_failed",
+    "other_profile",
+    "profile_changed",
+    "prompt_open",
+    "timeout",
+    "unknown_name",
+    "unknown_op"
+  ],
+  "start_codes": [
+    "bad_settings",
+    "lock_watch_unavailable",
+    "start_failed"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "proto": 2,
+  "values": {
+    "DEPLOY_TOKEN": "dummy-value"
+  },
+  "warmed": 0,
+  "failed": 2,
+  "errors": {
+    "JIRA_TOKEN": "the vault has no such item",
+    "MAIL_PASSWORD": "the vault has no such item"
+  },
+  "error_codes": {
+    "JIRA_TOKEN": "op_failed",
+    "MAIL_PASSWORD": "op_failed"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "ok": false,
+  "error_code": "bad_settings",
+  "error": "bad agent settings",
+  "log": "/Users/example/run/opload/agent.log"
+}

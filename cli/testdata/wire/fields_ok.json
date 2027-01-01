@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "proto": 2,
+  "warmed": 0,
+  "failed": 0,
+  "fields": [
+    {
+      "id": "username",
+      "label": "username",
+      "section": "",
+      "type": "STRING",
+      "suggested": false,
+      "cacheable": true
+    },
+    {
+      "id": "credential",
+      "label": "token",
+      "section": "",
+      "type": "CONCEALED",
+      "suggested": true,
+      "cacheable": true
+    },
+    {
+      "id": "f2",
+      "label": "backup",
+      "section": "Old",
+      "section_id": "s1",
+      "type": "CONCEALED",
+      "suggested": false,
+      "cacheable": true
+    },
+    {
+      "id": "otp1",
+      "label": "one-time password",
+      "section": "",
+      "type": "OTP",
+      "suggested": false,
+      "cacheable": false
+    },
+    {
+      "id": "f3",
+      "label": "seed",
+      "section": "",
+      "type": "CONCEALED",
+      "suggested": false,
+      "cacheable": false
+    }
+  ],
+  "suggested_name": "GITLAB_DEPLOY_TOKEN"
+}

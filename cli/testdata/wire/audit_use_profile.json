@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ts": "2026-01-02T03:04:05Z",
+  "pid": 4343,
+  "ppid": 4300,
+  "pname": "Opload",
+  "user": "example",
+  "vault": "Work",
+  "item": "JIRA_TOKEN",
+  "mode": "use_profile",
+  "actor": "claude",
+  "via": "release.sh",
+  "context": "in iTerm2",
+  "trace": "traced"
+}

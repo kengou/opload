@@ -23,16 +23,17 @@ public protocol NotificationCenterItem: AnyObject {
 /// Who a notification is about, and what a click on it carries. Only for
 /// comparing: never a path, an address or a screen name.
 public struct ReaderKey: Sendable, Hashable {
-    private static let traced = "reader.traced."
-    private static let untraced = "reader.untraced."
+    private static let prefixes: [(traced: Traced, text: String)] = [
+        (.fully, "reader.traced."), (.partly, "reader.partly."), (.not, "reader.untraced."),
+    ]
 
     /// The caller as the audit log draws it.
     public let name: String
-    public let isTraced: Bool
+    public let traced: Traced
 
     public init(entry: AuditEntry) {
         name = AuditModel.drawnName(entry)
-        isTraced = entry.trace == "traced"
+        traced = Traced(entry.trace)
     }
 
     /// The same key, from what the record holds already, for a filter over many
@@ -42,24 +43,26 @@ public struct ReaderKey: Sendable, Hashable {
             self.init(entry: record.entry)
             return
         }
-        self.init(name: record.caller.name, isTraced: !record.caller.isUntraced)
+        self.init(name: record.caller.name, traced: record.caller.traced)
     }
 
-    private init(name: String, isTraced: Bool) {
+    private init(name: String, traced: Traced) {
         self.name = name
-        self.isTraced = isTraced
+        self.traced = traced
     }
 
     /// The reader of a posted notification; nil for the summary.
     public init?(identifier: String) {
         let scalars = identifier.unicodeScalars
-        guard let prefix = [Self.traced, Self.untraced].first(where: { scalars.starts(with: $0.unicodeScalars) })
+        guard let prefix = Self.prefixes.first(where: { scalars.starts(with: $0.text.unicodeScalars) })
         else { return nil }
-        name = String(scalars.dropFirst(prefix.unicodeScalars.count))
-        isTraced = prefix == Self.traced
+        name = String(scalars.dropFirst(prefix.text.unicodeScalars.count))
+        traced = prefix.traced
     }
 
-    public var identifier: String { (isTraced ? Self.traced : Self.untraced) + name }
+    public var identifier: String {
+        (Self.prefixes.first { $0.traced == traced }?.text ?? "") + name
+    }
 }
 
 /// Collects the reads of two seconds and posts one notification per reader, or a
@@ -74,7 +77,6 @@ public final class ReadNotifier {
     private static let mostReaders = 3
     private static let mostNames = 3
     private static let summaryIdentifier = "summary"
-    private static let untracedLine = "The reader could not be traced."
 
     private let center: any NotificationCenterItem
     private let readNow: @MainActor () async -> [AuditRecord]
@@ -234,7 +236,7 @@ public final class ReadNotifier {
         var seen: Set<String?> = []
         let names = reads.map(\.name).filter { seen.insert($0).inserted }
         let title: String
-        var lines = reader.isTraced ? [] : [Self.untracedLine]
+        var lines = Self.traceLines(reader)
         if names.count == 1 {
             title = "\(Self.shown(reader)) read \(Self.shown(names[0]) ?? "a secret")"
         } else {
@@ -273,12 +275,21 @@ public final class ReadNotifier {
         let title: String
         if readers.count == 1 {
             title = "\(Self.shown(first)) keeps reading secrets"
-            if !first.isTraced { lines.insert(Self.untracedLine, at: 0) }
+            lines = Self.traceLines(first) + lines
         } else {
             title = Self.programs(readers.count)
         }
         center.post(identifier: Self.summaryIdentifier, title: title, body: lines.joined(separator: "\n"))
         summarisedAt = elapsed()
+    }
+
+    /// What is missing in the chain of `reader`.
+    private static func traceLines(_ reader: ReaderKey) -> [String] {
+        switch reader.traced {
+        case .fully: []
+        case .partly: ["A program in between had already exited."]
+        case .not: ["The reader could not be traced."]
+        }
     }
 
     private static func programs(_ count: Int) -> String {

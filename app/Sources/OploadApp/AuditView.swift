@@ -54,7 +54,7 @@ struct AuditContent: View {
                 table(AuditColumns(width: space.size.width))
                     .frame(width: space.size.width, height: space.size.height, alignment: .top)
             }
-            Text("Select a row to see how the caller was found. Amber callers could not be traced.")
+            Text("Select a row to see how the caller was found. Amber callers could not be fully traced.")
                 .font(.system(size: 13))
                 .foregroundStyle(theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)

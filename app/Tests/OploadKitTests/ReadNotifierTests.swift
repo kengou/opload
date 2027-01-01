@@ -373,9 +373,12 @@ private final class Fixture {
 
     @Test func tracedAndUntracedReadersStayApart() async {
         let fixture = Fixture()
-        await fixture.window([record(), record(trace: "partly")])
+        await fixture.window([record(), record(trace: "partly"), record(trace: "untraceable")])
         #expect(fixture.center.posts == [
             Post(identifier: "reader.traced.claude", title: "claude read GITLAB_TOKEN", body: ""),
+            Post(
+                identifier: "reader.partly.claude", title: "claude read GITLAB_TOKEN",
+                body: "A program in between had already exited."),
             Post(
                 identifier: "reader.untraced.claude", title: "claude read GITLAB_TOKEN",
                 body: "The reader could not be traced."),
@@ -404,7 +407,11 @@ private final class Fixture {
         #expect(ReaderKey(identifier: "summary") == nil)
         // A program called like an identifier stays a reader.
         #expect(ReaderKey(identifier: "reader.traced.summary")?.name == "summary")
-        #expect(ReaderKey(identifier: "reader.traced.claude (not traced)")?.isTraced == true)
+        #expect(ReaderKey(identifier: "reader.traced.claude (not traced)")?.traced == .fully)
+        for trace in ["traced", "partly", "untraceable"] {
+            let key = ReaderKey(entry: record(trace: trace).entry)
+            #expect(ReaderKey(identifier: key.identifier) == key)
+        }
     }
 
     @Test(arguments: ["has space", "1ST", "A-B", "", "Ä", String(repeating: "a", count: 129)])

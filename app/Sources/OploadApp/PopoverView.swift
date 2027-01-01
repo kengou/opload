@@ -372,12 +372,12 @@ struct PopoverContent: View {
             return Text(verbatim: text)
         case .asked(let caller):
             return Text("\(strong(caller)) asked for a secret")
-        case .lastRead(let caller, let name, let ago, let untraced):
-            // Amber is not the only sign of an untraced caller.
+        case .lastRead(let caller, let name, let ago, let traced):
+            // Amber is not the only sign of a caller that was not fully traced.
             let who =
-                untraced
-                ? Text("\(strong(caller, theme.waiting)) (not traced)").foregroundStyle(theme.waiting)
-                : strong(caller)
+                traced.mark.map {
+                    Text("\(strong(caller, theme.waiting)) \($0)").foregroundStyle(theme.waiting)
+                } ?? strong(caller)
             let secret = Text(verbatim: name).font(.system(size: 13, design: .monospaced)).foregroundStyle(Color.primary)
             return Text("Last: \(who) read \(secret), \(ago)")
         }

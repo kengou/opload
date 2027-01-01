@@ -430,7 +430,7 @@ struct TodayContent: View {
     /// lines of their own and are never cut. The whole label is the help.
     private func header(_ column: TodayModel.Column) -> some View {
         let parts = column.header
-        let label = column.isUntraced ? "\(column.help), not traced" : column.help
+        let label = [column.help, column.traced.words].compactMap(\.self).joined(separator: ", ")
         return VStack(alignment: .trailing, spacing: 1) {
             Text(verbatim: parts.name)
                 .font(.system(size: 11, weight: column.isPerson ? .bold : parts.isItalic ? .regular : .medium))
@@ -457,7 +457,7 @@ struct TodayContent: View {
     private func count(_ count: Int, of row: TodayModel.Row, by column: TodayModel.Column) -> some View {
         let reads = count == 0 ? "no reads" : "\(count) \(count == 1 ? "read" : "reads")"
         let name = column.isOthers ? "everybody else" : column.title
-        let who = column.isUntraced ? "\(name), not traced" : name
+        let who = [name, column.traced.words].compactMap(\.self).joined(separator: ", ")
         return cell(
             Text(verbatim: count == 0 ? "·" : "\(count)")
                 .foregroundStyle(count == 0 ? theme.secondary : .primary)

@@ -90,7 +90,7 @@ public struct PopoverModel: Equatable, Sendable {
         case note(String)
         /// Who the pending approval is for.
         case asked(caller: String)
-        case lastRead(caller: String, name: String, ago: String, untraced: Bool)
+        case lastRead(caller: String, name: String, ago: String, traced: Traced)
     }
 
     /// The name the agent gives this app as a caller: its bundle name.
@@ -366,7 +366,7 @@ public struct PopoverModel: Equatable, Sendable {
         if let last = snapshot.lastRead, last.date >= model.start, let name = last.displayName {
             footer = .lastRead(
                 caller: last.caller.name, name: name, ago: Self.ago(now.timeIntervalSince(last.date)),
-                untraced: last.caller.isUntraced)
+                traced: last.caller.traced)
         } else {
             footer = .note("No reads yet")
         }

@@ -251,9 +251,10 @@ public struct TodayModel: Equatable, Sendable {
     public struct Column: Equatable, Sendable {
         public let title: String
         public let isPerson: Bool
-        /// One of its reads today could not be traced.
-        public let isUntraced: Bool
-        /// Everybody after the five most active ones, those that were traced apart
+        /// The worst of its reads today.
+        public let traced: Traced
+        public var isUntraced: Bool { traced != .fully }
+        /// Everybody after the five most active ones, those that were fully traced apart
         /// from the rest: the flag, not the title, tells it from a caller of that name.
         public let isOthers: Bool
         /// The whole label, or who the others are.
@@ -265,7 +266,7 @@ public struct TodayModel: Equatable, Sendable {
             let marked = !isOthers && title.hasSuffix(mark)
             return Header(
                 name: marked ? String(title.dropLast(mark.count)) : title, mark: marked ? "(program)" : nil,
-                untracedMark: isUntraced ? "(not traced)" : nil, isItalic: isOthers, isUppercased: !isOthers)
+                untracedMark: traced.mark, isItalic: isOthers, isUppercased: !isOthers)
         }
     }
 
@@ -490,13 +491,13 @@ public struct TodayModel: Equatable, Sendable {
         let rest = ranked.dropFirst(maxColumns)
 
         // Who a key stands for comes from its labels, not from its text.
-        var labels: [String: (person: Bool, untraced: Bool)] = [:]
+        var labels: [String: (person: Bool, traced: Traced)] = [:]
         // The keys that are drawn as something else.
         var marked: [String: String] = [:]
         for read in reads {
             let caller = read.caller
-            let known = labels[caller.key] ?? (false, false)
-            labels[caller.key] = (known.person || caller.isPerson, known.untraced || caller.isUntraced)
+            let known = labels[caller.key] ?? (false, .fully)
+            labels[caller.key] = (known.person || caller.isPerson, max(known.traced, caller.traced))
             if caller.drawnKey != caller.key {
                 marked[caller.key] = caller.drawnKey
             }
@@ -504,23 +505,22 @@ public struct TodayModel: Equatable, Sendable {
         let drawn = { (key: String) in marked[key] ?? key }
         var columns = shown.map { key in
             Column(
-                title: drawn(key), isPerson: labels[key]?.person ?? false, isUntraced: labels[key]?.untraced ?? false,
+                title: drawn(key), isPerson: labels[key]?.person ?? false, traced: labels[key]?.traced ?? .fully,
                 isOthers: false, help: drawn(key))
         }
-        let others = [false, true].map { untraced in
-            (untraced, rest.filter { (labels[$0]?.untraced ?? false) == untraced })
-        }.filter { !$0.1.isEmpty }
-        for (untraced, keys) in others {
+        let traced = { (key: String) in labels[key]?.traced ?? .fully }
+        let others = [rest.filter { traced($0) == .fully }, rest.filter { traced($0) != .fully }].filter { !$0.isEmpty }
+        for keys in others {
             columns.append(
                 Column(
-                    title: "others", isPerson: false, isUntraced: untraced, isOthers: true,
+                    title: "others", isPerson: false, traced: keys.map(traced).max() ?? .fully, isOthers: true,
                     help: "Everybody else: \(keys.map(drawn).joined(separator: ", "))"))
         }
 
         let total = { (callers: [String: Int]) in callers.values.reduce(0, +) }
         let rows = counts.sorted { (total($1.value), $0.key) < (total($0.value), $1.key) }.map { name, callers in
             let cells = shown.map { callers[$0] ?? 0 }
-            let sums = others.map { $0.1.reduce(0) { $0 + (callers[$1] ?? 0) } }
+            let sums = others.map { $0.reduce(0) { $0 + (callers[$1] ?? 0) } }
             return Row(name: name, displayName: CallerLabel.neutralize(name), counts: cells + sums)
         }
         return (columns, rows)

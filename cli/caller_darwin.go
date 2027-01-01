@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"opload/responsible"
 )
 
 type linkKind string
@@ -35,6 +37,8 @@ type reached string
 const (
 	reachedParent  reached = "parent"
 	reachedSession reached = "session" // the parent is dead; its session leader stands in
+	// The session leader is dead too; the process macOS holds responsible stands in.
+	reachedResponsible reached = "responsible"
 )
 
 // procLink is one process between the client and launchd. A chain whose last
@@ -101,7 +105,7 @@ func tracePeer(conn net.Conn) callerInfo {
 }
 
 func traceToken(token peerToken) callerInfo {
-	links := walkParents(token.pid(), readProc)
+	links := walkParents(token.pid(), readProc, responsible.PID)
 	// Another pidversion: the peer is gone and its pid belongs to someone else.
 	if len(links) == 0 || links[0].version != token.version() {
 		return callerInfo{Trace: traceUntraceable}
@@ -113,14 +117,16 @@ func traceToken(token peerToken) callerInfo {
 const maxLinks = 64
 
 // walkParents follows the parents of pid up to launchd, client first. Where a
-// parent is dead it resumes at the session leader, or stops if that is dead too.
-func walkParents(pid int, read func(int) (proc, error)) []procLink {
+// parent is dead it resumes at the session leader, or where that is dead too at the
+// process that responsibleFor names, and stops if there is none.
+func walkParents(pid int, read func(int) (proc, error), responsibleFor func(pid int) int) []procLink {
 	p, err := read(pid)
 	if err != nil {
 		return nil
 	}
 	launchd, launchdErr := read(1)
 	links := []procLink{{proc: p, reached: reachedParent}}
+	inServer := ownsSessions(p)
 	for p.pid > 1 && len(links) < maxLinks {
 		next, how, ok := proc{}, reachedParent, false
 		if p.ppid > 1 {
@@ -138,13 +144,36 @@ func walkParents(pid int, read func(int) (proc, error)) []procLink {
 			next, err = read(p.sid)
 			ok = err == nil && next.sid == next.pid && next.startUS <= p.startUS
 		}
+		// Not past a session server: it outlives whoever started it, and that says
+		// nothing about who uses it now.
+		if !ok && !inServer {
+			if r := responsibleFor(p.pid); r > 1 && r != p.pid {
+				how = reachedResponsible
+				next, err = read(r)
+				ok = err == nil && next.startUS < p.startUS
+			}
+		}
 		if !ok {
 			break
 		}
 		p = next
 		links = append(links, procLink{proc: p, reached: how})
+		inServer = inServer || ownsSessions(p)
 	}
 	return links
+}
+
+// ownsSessions reports a tmux, screen or similar server.
+func ownsSessions(p proc) bool {
+	name := p.comm
+	if p.path != "" {
+		name = exeName(p.path)
+	}
+	return name != loginName && isSessionName(name)
+}
+
+func isSessionName(name string) bool {
+	return sessionNames[strings.ToLower(name)] || strings.HasPrefix(name, iTermServerPrefix)
 }
 
 // ownExecutable is the path of this program as the kernel reports it, or "".
@@ -199,7 +228,7 @@ func classifyLinks(links []procLink) {
 			}
 		case wrapperNames[name]:
 			l.kind = linkWrapper
-		case sessionNames[strings.ToLower(name)] || strings.HasPrefix(name, iTermServerPrefix):
+		case isSessionName(name):
 			l.kind = linkSession
 		case i > 0 && bundle != "" && l.tty == noTTY && topOfApp(links, i):
 			// The same app has two roles: with a terminal below it, it is a
@@ -318,7 +347,8 @@ func decideCaller(links []procLink, launchdLabel func(pid int) string) callerInf
 
 // outermostAgent returns the label of the furthest known agent below the
 // terminal window, app or launchd, or "". It looks past a dead parent, because a
-// process descends from its session leader, and past a session server, because
+// process descends from its session leader and belongs to the responsible process
+// that it inherited, and past a session server, because
 // one that still has an agent above it was started by that agent.
 func outermostAgent(links []procLink) string {
 	agent := ""
@@ -362,7 +392,7 @@ func detachingProgram(links []procLink) string {
 
 func resumedWithin(links []procLink) bool {
 	for _, l := range links {
-		if l.reached == reachedSession {
+		if l.reached != reachedParent {
 			return true
 		}
 	}
@@ -373,7 +403,7 @@ func resumedWithin(links []procLink) bool {
 // below it: a server normally outlives whoever started it.
 func unexplainedGap(links []procLink) bool {
 	for _, l := range links {
-		if l.reached == reachedSession {
+		if l.reached != reachedParent {
 			return true
 		}
 		if l.isServer() {

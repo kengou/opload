@@ -264,6 +264,8 @@ func untracedWithNoNameAtAllSaysSo(actor: String, pname: String) {
             "Otherwise: \"you\" when the shell of your terminal still controls the command, else the program that ran "
                 + "it by itself. Shells, the opload command and the login session are skipped; a script or program "
                 + "in between is shown after \"via\".",
+            "When a program in between has already exited, Opload goes on with the program or app that macOS "
+                + "says the rest belongs to. Such a caller is marked \"partly traced\".",
         ])
     #expect(
         AuditModel.limits == [
@@ -293,9 +295,9 @@ func untracedWithNoNameAtAllSaysSo(actor: String, pname: String) {
     let readers = model(records, .loaded).readers(of: load)
     #expect(
         readers == [
-            .init(name: "claude", isTraced: false, text: "1 read, last 10:30:00"),
-            .init(name: "claude", isTraced: true, text: "2 reads, last 10:00:00"),
-            .init(name: "you via release.sh", isTraced: true, text: "1 read, last 09:00:00"),
+            .init(name: "claude", traced: .partly, text: "1 read, last 10:30:00"),
+            .init(name: "claude", traced: .fully, text: "2 reads, last 10:00:00"),
+            .init(name: "you via release.sh", traced: .fully, text: "1 read, last 09:00:00"),
         ])
 }
 
@@ -312,11 +314,11 @@ func untracedWithNoNameAtAllSaysSo(actor: String, pname: String) {
     #expect(model([vaults]).readers(of: vaults) == nil)
 }
 
-@Test(arguments: ["partly", "untraceable"])
-func untracedCallerRowIsAmberAndMarked(trace: String) {
+@Test(arguments: [("partly", "(partly traced)"), ("untraceable", "(not traced)")])
+func untracedCallerRowIsAmberAndMarked(trace: String, mark: String) {
     let untraced = model([]).row(record(trace: trace))
     #expect(untraced.callerTone == .untraced)
-    #expect(untraced.callerMark == "(not traced)")
+    #expect(untraced.callerMark == mark)
     let traced = model([]).row(record())
     #expect(traced.callerTone == .plain)
     #expect(traced.callerMark == nil)
@@ -334,7 +336,7 @@ func untracedCallerRowIsAmberAndMarked(trace: String) {
 
 @Test func rowSaysEverythingInOneSentence() {
     let row = model([]).row(record(via: "release.sh", context: "in iTerm2", trace: "partly"))
-    #expect(row.sentence == "18:34:10, GITLAB_TOKEN, from memory, asked by claude via release.sh, in iTerm2, not traced")
+    #expect(row.sentence == "18:34:10, GITLAB_TOKEN, from memory, asked by claude via release.sh, in iTerm2, partly traced")
     let own = model([]).row(record("clear", item: nil, cached: nil, source: "sleep", cleared: 1, actor: nil, trace: nil))
     #expect(own.secret == nil)
     #expect(own.sentence == "18:34:10, forgot 1 value (sleep), asked by Opload agent")

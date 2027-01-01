@@ -100,8 +100,8 @@ func TestRunAgentCmd_ParsesArgumentsBeforeActing(t *testing.T) {
 	}
 }
 
-// README documents exit 2 for a usage error or unknown command; runtime
-// failures stay at 1. Messages are printed on stderr.
+// docs/reference.md documents exit 2 for a usage error or unknown command;
+// runtime failures stay at 1. Messages are printed on stderr.
 func TestRun_UsageErrorsExitTwo(t *testing.T) {
 	t.Setenv("OPLOAD_CACHE_TTL", "")
 	t.Setenv("OPLOAD_RUNTIME_DIR", t.TempDir())

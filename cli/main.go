@@ -48,7 +48,7 @@ type silentError struct{ exit int }
 func (e silentError) Error() string { return "" }
 
 // Exit codes carried by silentError. Plain (non-silent) errors exit 1.
-// Documented in README under "Exit codes".
+// Documented in docs/reference.md under "Exit codes".
 const (
 	exitHelp    = 0   // --help requested
 	exitFailure = 1   // runtime failure reported before returning

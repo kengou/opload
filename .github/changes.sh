@@ -9,8 +9,8 @@ needed=""
 files=$(git diff --name-only --no-renames HEAD^1 HEAD)
 while IFS= read -r file; do
   case $file in
-  renovate.json | SECURITY.md | .github/workflows/scorecard.yml) jobs="" ;;
-  README.md) jobs="command" ;; # a test reads it
+  docs/development.md) jobs="command" ;; # a test reads it
+  README.md | docs/* | SECURITY.md | renovate.json | .github/workflows/scorecard.yml) jobs="" ;;
   LICENSE) jobs="bundle" ;;
   Makefile | .github/workflows/ci.yml) jobs="command app bundle" ;;
   .github/workflows/codeql.yml) jobs="go swift" ;;

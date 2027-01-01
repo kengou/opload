@@ -50,6 +50,7 @@ Each line is a variable name and a
 | `opload warm` | Load what is missing or expired into the agent |
 | `opload reload` | Load every secret again. One that fails keeps its old value |
 | `opload audit` | Show the [log](#log) |
+| `opload check $(opload-list)` | Show how the program it runs in [gets your secrets](#in-coding-agents) |
 | `opload doctor` | Check the setup and say what to fix |
 | `opload config get\|set\|unset\|path` | Read or change the [settings](#settings) |
 | `opload agent status\|stop` | Show or stop the agent. It starts again when it is needed |
@@ -84,6 +85,27 @@ contact 1Password.
   everything starting with `LD_`, `DYLD_`, `LC_` or `OPLOAD_`, are never set. Such an
   entry is skipped with a warning.
 - With `set -x`, all of these functions except `opload-list` show the values.
+
+## In coding agents
+
+| Program | `opload get NAME` | `$(jira_pat)` | `$JIRA_PAT` |
+|---|---|---|---|
+| Claude Code, in a terminal or in the desktop app | yes | yes | after `opload-warm` |
+| Copilot CLI, opencode | yes | no | after `opload-warm` |
+| Codex | outside its sandbox | no | after `opload-warm` |
+
+- `opload get NAME` knows a new secret at once.
+- Claude Code takes over the functions of your shell when it starts. After you add a
+  secret, close it and open it again.
+- A program has the variables if you start it in a terminal where you ran `opload-warm`.
+  After you add a secret, close the program, run `opload-warm` in a new terminal and
+  start the program there. Everything that it starts has the values too, and the log
+  shows only that they were loaded, not who used them.
+- Codex runs its commands in a sandbox that keeps them from Opload. Allow it to run
+  `opload` outside the sandbox, or use the variables.
+
+To see what works in a program, have it run `opload check $(opload-list)`. It reads no
+secret. "opload-list: command not found" means that the program has no functions.
 
 ## Settings
 

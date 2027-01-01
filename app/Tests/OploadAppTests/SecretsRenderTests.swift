@@ -327,6 +327,7 @@ func theLongestSummaryIsNotCut(height: Int) async throws {
     let drawn = try recognizedText(image)
     let text = drawn.filter { !["Cancel", "Add to Opload"].contains($0) }.joined(separator: " ")
     #expect(text.contains("Adding also loads any missing secrets of this profile."), "\(drawn)")
+    #expect(text.contains("programs that should use it."), "\(drawn)")
     for expected in [
         "Add a secret from 1Password", "NAME IN YOUR SHELL", "STRIPE_SECRET_KEY", "at most 128 characters",
         "changes nothing here", "Cancel", "Add to Opload",

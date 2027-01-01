@@ -62,12 +62,13 @@ func connectRendersInItsWidth(width: Int, name: String) throws {
     try snapshot(content.frame(width: CGFloat(width)), named: "connect-\(name)-\(width)", scrolls: true)
 }
 
-/// The whole line is there to read, also in the narrowest sheet.
+/// The whole lines are there to read, also in the narrowest sheet.
 @MainActor
-@Test func theLineIsNotCut() throws {
+@Test func theLinesAreNotCut() throws {
     let images = try snapshot(ConnectContent(screen: screen()).frame(width: 480), named: "connect-line")
     let text = try recognizedText(try #require(images[.light]?.cgImage))
     // Each half on a line of its own.
     #expect(text.contains { $0.contains("export PATH") && $0.contains(".local/bin") }, "\(text)")
     #expect(text.contains { $0.contains("eval") && $0.contains("opload env") }, "\(text)")
+    #expect(text.contains { $0.contains("opload check") && $0.contains("opload-list") }, "\(text)")
 }

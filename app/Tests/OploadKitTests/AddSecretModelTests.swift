@@ -888,7 +888,9 @@ func itemsWhoseDrawnTitlesAreEqualShowTheEndOfTheirId(first: String, second: Str
 
 // MARK: - The sentence
 
-private let alsoLoads = "Adding also loads any missing secrets of this profile."
+private let alsoLoads =
+    "Adding also loads any missing secrets of this profile. "
+    + "Then close and reopen the terminals and programs that should use it."
 private let long = String(repeating: "x", count: 5000)
 
 @Test(arguments: [

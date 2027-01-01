@@ -37,7 +37,7 @@ and the `op` command line tool is neither used nor needed.
 
 Requires macOS 26 or later for the app, the
 [1Password app](https://1password.com/downloads/mac/) in Applications, and to
-build it Go 1.26+ and Xcode.
+build it Go 1.27+ and Xcode.
 
 1. In the 1Password app, switch on **Settings > Developer > Integrate with
    1Password SDKs** (some versions call it "Integrate with other apps").
@@ -79,7 +79,7 @@ not.
 
 ### Only the command
 
-Without the app, `opload` needs Go 1.26+ with cgo (Xcode's command line tools):
+Without the app, `opload` needs Go 1.27+ with cgo (Xcode's command line tools):
 
 ```bash
 make install   # builds, signs, installs to ~/dotfiles/bin/opload

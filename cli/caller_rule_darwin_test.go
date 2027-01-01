@@ -14,11 +14,11 @@ const (
 )
 
 func callerTestLink(kind linkKind, name string, tty int32) procLink {
-	return procLink{proc: proc{tty: tty}, kind: kind, name: name, reached: reachedParent}
+	return procLink{tty: tty, kind: kind, name: name, reached: reachedParent}
 }
 
 func callerTestScript(script string, tty int32) procLink {
-	return procLink{proc: proc{tty: tty}, kind: linkScript, name: "bash", script: script, reached: reachedParent}
+	return procLink{tty: tty, kind: linkScript, name: "bash", script: script, reached: reachedParent}
 }
 
 // callerTestResumed marks a link that stands in for a dead parent.
@@ -218,10 +218,10 @@ func TestCallerClassify(t *testing.T) {
 		window = "/nowhere/Window.app/Contents/MacOS/Window"
 	)
 	fact := func(comm, path string, tty int32) procLink {
-		return procLink{proc: proc{pid: noPID, tty: tty, comm: comm, path: path}, reached: reachedParent}
+		return procLink{pid: noPID, tty: tty, comm: comm, path: path, reached: reachedParent}
 	}
 	client := func(tty int32) procLink { return fact("opload", "/nowhere/opload", tty) }
-	launchd := procLink{proc: proc{pid: 1, tty: none, comm: "launchd", path: "/sbin/launchd"}, reached: reachedParent}
+	launchd := procLink{pid: 1, tty: none, comm: "launchd", path: "/sbin/launchd", reached: reachedParent}
 	server := fact("iTermServer-3.7", "/nowhere/iTerm2/iTermServer-3.7", none)
 	for _, tc := range []struct {
 		name  string
@@ -262,9 +262,9 @@ func TestCallerPeerIsNamed(t *testing.T) {
 	}
 	link := func(path string, tty int32) procLink {
 		// no real pid is that high: no arguments can be read
-		return procLink{proc: proc{pid: 999999, tty: tty, comm: filepath.Base(path), path: path}, reached: reachedParent}
+		return procLink{pid: 999999, tty: tty, comm: filepath.Base(path), path: path, reached: reachedParent}
 	}
-	launchd := procLink{proc: proc{pid: 1, tty: none, comm: "launchd", path: "/sbin/launchd"}, reached: reachedParent}
+	launchd := procLink{pid: 1, tty: none, comm: "launchd", path: "/sbin/launchd", reached: reachedParent}
 	window := []procLink{
 		link("/bin/zsh", T), link("/usr/bin/login", T),
 		link("/nowhere/Window.app/Contents/MacOS/Window", none), launchd,
@@ -276,7 +276,7 @@ func TestCallerPeerIsNamed(t *testing.T) {
 		want  callerInfo
 	}{
 		{"the installed command", []procLink{link("/nowhere/bin/opload", T)}, callerInfo{Actor: "you"}},
-		{"the command by its name only", []procLink{{proc: proc{pid: 999999, tty: T, comm: "opload"}, reached: reachedParent}}, callerInfo{Actor: "you"}},
+		{"the command by its name only", []procLink{{pid: 999999, tty: T, comm: "opload", reached: reachedParent}}, callerInfo{Actor: "you"}},
 		{"the agent's own executable", []procLink{link(own, T)}, callerInfo{Actor: "you"}},
 		{"opload started by opload", []procLink{link("/nowhere/bin/opload", T), link("/nowhere/bin/opload", T)}, callerInfo{Actor: "you"}},
 

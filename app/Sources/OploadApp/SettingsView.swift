@@ -131,7 +131,7 @@ struct SettingsContent: View {
             row("Keep secrets in memory for", screen.expiryNote, waits: screen.waiting.contains(.duration)) {
                 Picker(
                     "Keep secrets in memory for",
-                    selection: Binding(get: { screen.duration ?? "" }, set: actions.setDuration)
+                    selection: Binding(get: { screen.duration ?? "" }, set: { actions.setDuration($0) })
                 ) {
                     ForEach(screen.durations, id: \.self) { Text(verbatim: $0).tag($0) }
                 }
@@ -318,7 +318,8 @@ struct SettingsContent: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityHidden(true)
-            Toggle(title, isOn: Binding(get: { isOn }, set: set))
+            // Not `set: set`: the compiler of Xcode 26.6 crashes on it.
+            Toggle(title, isOn: Binding(get: { isOn }, set: { set($0) }))
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .tint(theme.accent)

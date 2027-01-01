@@ -188,7 +188,7 @@ func TestCallerDeletedVersionedBinary(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		links := []procLink{{proc: proc{pid: 999999}}, {proc: p, reached: reachedParent}}
+		links := []procLink{{pid: 999999}, {proc: p, reached: reachedParent}}
 		classifyLinks(links)
 		return links[1].name
 	}
@@ -357,8 +357,8 @@ func TestCallerAppAsClient(t *testing.T) {
 <key>CFBundleExecutable</key><string>Main</string>
 <key>CFBundleName</key><string>Opload</string>
 </dict></plist>`)
-	launchd := procLink{proc: proc{pid: 1, tty: noTTY, comm: "launchd"}, reached: reachedParent}
-	shell := procLink{proc: proc{pid: 50, tty: noTTY, comm: "dash"}, reached: reachedParent}
+	launchd := procLink{pid: 1, tty: noTTY, comm: "launchd", reached: reachedParent}
+	shell := procLink{pid: 50, tty: noTTY, comm: "dash", reached: reachedParent}
 	for _, tc := range []struct {
 		exe   string
 		above []procLink
@@ -368,7 +368,7 @@ func TestCallerAppAsClient(t *testing.T) {
 		{"opload", []procLink{launchd}, linkClient},
 		{"Main", []procLink{shell, launchd}, linkProgram},
 	} {
-		client := procLink{proc: proc{pid: 100, tty: noTTY, path: filepath.Join(bin, tc.exe)}, reached: reachedParent}
+		client := procLink{pid: 100, tty: noTTY, path: filepath.Join(bin, tc.exe), reached: reachedParent}
 		links := append([]procLink{client}, tc.above...)
 		classifyLinks(links)
 		if links[0].kind != tc.want {

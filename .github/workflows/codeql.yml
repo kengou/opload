@@ -56,7 +56,8 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
       - name: Build the command
         if: matrix.language == 'go'
-        run: go -C cli build ./...
+        working-directory: cli # CodeQL does not recognise `go -C cli build`
+        run: go build ./...
       - name: Build the app
         if: matrix.language == 'swift'
         run: swift build --package-path app

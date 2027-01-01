@@ -1,8 +1,7 @@
 name: CI
 
+# Not on a push to main: the pull request has checked the change.
 on:
-  push:
-    branches: [main]
   pull_request:
   schedule:
     - cron: "17 5 * * 1" # finds new vulnerabilities in unchanged code
@@ -19,8 +18,41 @@ env:
   GOVULNCHECK_VERSION: v1.11.0
 
 jobs:
+  # A macOS job is left out only if this job says "false". Without an answer, and in
+  # the weekly run, every job runs.
+  changes:
+    name: Changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      command: ${{ steps.needs.outputs.command }}
+      app: ${{ steps.needs.outputs.app }}
+      bundle: ${{ steps.needs.outputs.bundle }}
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          disable-sudo-and-containers: true
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the change and the branch without it
+          persist-credentials: false
+      - name: See which jobs the change needs
+        id: needs
+        run: .github/changes.sh >>"$GITHUB_OUTPUT"
+
   command:
     name: Command
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.command != 'false' }}
     runs-on: macos-26
     timeout-minutes: 20
     permissions:
@@ -53,6 +85,8 @@ jobs:
 
   app:
     name: App
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: macos-26
     timeout-minutes: 30
     permissions:
@@ -71,6 +105,8 @@ jobs:
 
   bundle:
     name: Bundle
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.bundle != 'false' }}
     runs-on: macos-26
     timeout-minutes: 30
     permissions:

@@ -150,29 +150,38 @@ Flags:
 	for _, e := range existing {
 		prevRef[e.Name] = e.Ref
 	}
-	added, replaced, err := mergeProfileEntries(path, func([]profileEntry) ([]profileChange, error) {
-		changes := make([]profileChange, 0, len(entries))
-		for _, e := range entries {
-			changes = append(changes, profileChange{Name: e.Name, Ref: e.Ref, PrevRef: prevRef[e.Name], Comment: comments[e.Name]})
+	changes := make([]profileChange, 0, len(entries))
+	added := 0
+	for _, e := range entries {
+		changes = append(changes, profileChange{Name: e.Name, Ref: e.Ref, PrevRef: prevRef[e.Name], Comment: comments[e.Name]})
+		if prevRef[e.Name] == "" {
+			added++
 		}
-		return changes, nil
-	})
-	if errors.Is(err, errProfileConflict) {
-		return fmt.Errorf("%w: the entry changed while you were choosing; nothing was written; run `opload init` again", err)
+	}
+	// The agent writes them, because it asks the user before it takes in a new
+	// secret: after a no, the next agent must not find the secret in the file.
+	resp, err := agentCall(agentRequest{Op: agentOpInit, Entries: changes}, false)
+	switch {
+	case errors.Is(err, errAgentNotRunning): // it ended meanwhile
+		_, _, err = mergeProfileEntries(path, func([]profileEntry) ([]profileChange, error) { return changes, nil })
+		if errors.Is(err, errProfileConflict) {
+			return errors.New(initConflictText(err))
+		}
+	case err != nil && resp == nil:
+		return fmt.Errorf("the agent did not answer, so look whether the new entries are in %s: %w", path, err)
 	}
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stderr, "wrote %s: %d added, %d updated\n", path, added, replaced)
-	// The agent has its list since it asked 1Password for the vaults. It asks the
-	// user before it takes in a new secret.
-	if _, err := agentCall(agentRequest{Op: agentOpUseProfile}, false); err != nil && !errors.Is(err, errAgentNotRunning) {
-		return fmt.Errorf("the running agent does not use the new entries yet: %w; run `opload agent stop` to start over with them", err)
-	}
+	fmt.Fprintf(stderr, "wrote %s: %d added, %d updated\n", path, added, len(changes)-added)
 	fmt.Fprintf(stderr, "\nadd to your shell profile:\n  eval \"$(opload env)\"\n")
 	fmt.Fprintf(stderr, "then use secrets lazily (e.g. `%s`, or $%s after first use),\n", strings.ToLower(entries[0].Name), entries[0].Name)
 	fmt.Fprintln(stderr, "or run `opload-warm` once per session to export everything up front.")
 	return nil
+}
+
+func initConflictText(err error) string {
+	return err.Error() + ": the entry changed while you were choosing; nothing was written; run `opload init` again"
 }
 
 // findVault returns the vault with the ID wanted, else the only one of that name.

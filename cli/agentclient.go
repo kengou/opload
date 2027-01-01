@@ -183,7 +183,7 @@ func agentCall(req agentRequest, spawn bool) (*agentResponse, error) {
 
 	switch req.Op {
 	case agentOpGet, agentOpWarm, agentOpExport, agentOpStatus, agentOpRefresh, agentOpVaults, agentOpItems, agentOpFields, agentOpDoctor,
-		agentOpUseProfile:
+		agentOpUseProfile, agentOpInit:
 		// The agent outlives the shell that spawned it, so the profile is
 		// resolved here, per invocation, and made absolute for the agent's cwd.
 		if req.Profile == "" {

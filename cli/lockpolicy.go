@@ -32,7 +32,7 @@ const (
 var lockCheckedOps = []string{
 	agentOpGet, agentOpExport, agentOpWarm, agentOpRefresh,
 	agentOpVaults, agentOpItems, agentOpFields, agentOpAdd, agentOpDoctor,
-	agentOpUseProfile,
+	agentOpUseProfile, agentOpInit,
 }
 
 // errLocked is what every lockedError matches.

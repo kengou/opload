@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -683,24 +685,203 @@ func TestSecretList_ExportGoesByTheAgent(t *testing.T) {
 	}
 }
 
-// `init` asks the agent for the vaults, so the agent has its list before the
-// entries are written: it has to be told of them.
+// `init` adds a secret only when the user says yes. Without one the file stays as
+// it was: the next agent would take what is in it without a question.
 func TestSecretList_Init(t *testing.T) {
-	for name, answer := range map[string]error{"yes": nil, "no": touchid.ErrDeclined} {
+	const own = "OWN=op://Work/x/y"
+	for _, tc := range []struct {
+		name   string
+		answer error
+		edit   string // the file, changed after the agent read it
+		want   []string
+	}{
+		{name: "yes", want: []string{"GITLAB_DEPLOY_TOKEN", "OWN"}},
+		{name: "no", answer: touchid.ErrDeclined, want: []string{"OWN"}},
+		{name: "nobody answers", answer: context.DeadlineExceeded, want: []string{"OWN"}},
+		{name: "yes to a changed file", edit: own + "\nX=op://Work/z/f\n", want: []string{"GITLAB_DEPLOY_TOKEN", "OWN", "X"}},
+		{name: "no to a changed file", edit: own + "\nX=op://Work/z/f\n", answer: touchid.ErrDeclined, want: []string{"OWN"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, _ := pickerServer(t, own)
+			pickerOp(t, nil)
+			stubAgent(t, srv)
+			if tc.edit != "" {
+				srv.holdList(os.Getenv("OPLOAD_PROFILE"))
+				profileEditWrite(t, os.Getenv("OPLOAD_PROFILE"), tc.edit)
+			}
+			before := addSecretProfile(t)
+			reasons := stubPresence(t, tc.answer)
+			old := askPresence
+			askPresence = func(ctx context.Context, reason string) error {
+				if got := addSecretProfile(t); got != before {
+					t.Errorf("written before the answer: %q", got)
+				}
+				return old(ctx, reason)
+			}
+			var errOut strings.Builder
+			err := runInit([]string{"--vault", "Work", "--items", "itm1"}, io.Discard, &errOut)
+			if (err == nil) != (tc.answer == nil) || len(*reasons) != 1 {
+				t.Errorf("err = %v, asked %q", err, *reasons)
+			}
+			names := secretListNames(srv)
+			slices.Sort(names)
+			if !slices.Equal(names, tc.want) {
+				t.Errorf("the agent uses %v, want %v", names, tc.want)
+			}
+			got := addSecretProfile(t)
+			if tc.answer != nil && (got != before || strings.Contains(errOut.String(), "wrote") || !strings.Contains(err.Error(), "nothing was changed")) {
+				t.Errorf("err = %v, stderr = %q, the file changed to %q", err, errOut.String(), got)
+			}
+			if tc.answer == nil && !strings.HasSuffix(got, "\n# GitLab deploy token  [api_credential]\nGITLAB_DEPLOY_TOKEN=op://Work/itm1/token\n") {
+				t.Errorf("the file is %q", got)
+			}
+		})
+	}
+}
+
+// The yes is for the file as it was: what another program writes meanwhile is
+// neither taken over nor overwritten.
+func TestSecretList_InitFileChangedWhileAsked(t *testing.T) {
+	srv, _ := pickerServer(t, "OWN=op://Work/x/y")
+	pickerOp(t, nil)
+	stubAgent(t, srv)
+	const changed = "OWN=op://Work/x/y\nX=op://Work/z/f\n"
+	old := askPresence
+	t.Cleanup(func() { askPresence = old })
+	askPresence = func(context.Context, string) error {
+		profileEditWrite(t, os.Getenv("OPLOAD_PROFILE"), changed)
+		return nil
+	}
+	err := runInit([]string{"--vault", "Work", "--items", "itm1"}, io.Discard, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "nothing was written") {
+		t.Errorf("err = %v", err)
+	}
+	if got, names := addSecretProfile(t), secretListNames(srv); got != changed || !slices.Equal(names, []string{"OWN"}) {
+		t.Errorf("the file is %q, the agent uses %v", got, names)
+	}
+}
+
+func TestSecretList_InitRefusedWithoutAFile(t *testing.T) {
+	srv, _ := pickerServer(t)
+	pickerOp(t, nil)
+	stubAgent(t, srv)
+	stubPresence(t, touchid.ErrDeclined)
+	path := filepath.Join(t.TempDir(), "profile.env")
+	t.Setenv("OPLOAD_PROFILE", path)
+	err := runInit([]string{"--vault", "Work", "--items", "itm1"}, io.Discard, io.Discard)
+	if _, statErr := os.Stat(path); err == nil || !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("err = %v, the file: %v", err, statErr)
+	}
+}
+
+// The agent can be another one, or gone, by the time the entries are to be written.
+func TestSecretList_InitAgentChanged(t *testing.T) {
+	const own = "OWN=op://Work/x/y"
+	for _, tc := range []struct {
+		name    string
+		agent   func(srv *agentServer, conn net.Conn) // instead of an answer to `init`; nil: none runs
+		want    string                                // in the error, "" for success
+		written bool
+	}{
+		{name: "older build", want: "run `opload agent stop`", agent: func(srv *agentServer, conn net.Conn) {
+			srv.reply(conn, unknownOp(agentRequest{Op: agentOpInit}))
+		}},
+		{name: "hangs up", want: "look whether the new entries are in", agent: func(*agentServer, net.Conn) {}},
+		{name: "started anew", want: "`opload init` again", agent: func(srv *agentServer, conn net.Conn) {
+			srv.setList(nil)
+			srv.reply(conn, srv.handle(agentRequest{Op: agentOpInit, Profile: os.Getenv("OPLOAD_PROFILE"),
+				Entries: []profileChange{{Name: "N", Ref: "op://Work/z/f"}}}))
+		}},
+		{name: "not running", written: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, _ := pickerServer(t, own)
+			pickerOp(t, nil)
+			reasons := stubPresence(t, nil)
+			before := addSecretProfile(t)
+			old := dialAgent
+			t.Cleanup(func() { dialAgent = old })
+			var calls int
+			dialAgent = func() (net.Conn, error) {
+				calls++
+				if calls == 4 && tc.agent == nil { // after vaults, items and fields
+					return nil, &net.OpError{Op: "dial", Net: "unix", Err: os.NewSyscallError("connect", syscall.ENOENT)}
+				}
+				client, server := net.Pipe()
+				if calls < 4 {
+					go srv.handleConn(server)
+					return client, nil
+				}
+				go func() {
+					defer server.Close()
+					if _, err := bufio.NewReader(server).ReadBytes('\n'); err == nil {
+						tc.agent(srv, server)
+					}
+				}()
+				return client, nil
+			}
+			var errOut strings.Builder
+			err := runInit([]string{"--vault", "Work", "--items", "itm1"}, io.Discard, &errOut)
+			if (err == nil) != (tc.want == "") || (err != nil && !strings.Contains(err.Error(), tc.want)) {
+				t.Errorf("err = %v, want %q in it", err, tc.want)
+			}
+			got := addSecretProfile(t)
+			if changed := got != before; changed != tc.written || strings.Contains(errOut.String(), "wrote ") != tc.written {
+				t.Errorf("the file is %q, stderr = %q", got, errOut.String())
+			}
+			if calls != 4 || len(*reasons) != 0 {
+				t.Errorf("%d calls, asked %q", calls, *reasons)
+			}
+		})
+	}
+}
+
+// Any program can send `init`. It gets nothing into the file that the user was not
+// asked about.
+func TestSecretList_InitCraftedEntries(t *testing.T) {
+	const otp = "op://Work/z/f?attribute=otp"
+	for name, tc := range map[string]struct {
+		entries string
+		asked   int
+		names   []string
+	}{
+		"none":                {entries: `[]`},
+		"no name":             {entries: `[{"ref":"op://Work/z/f"}]`},
+		"two lines in a name": {entries: `[{"name":"A\nX","ref":"op://Work/z/f"}]`},
+		"two lines in a ref":  {entries: `[{"name":"A","ref":"op://Work/z/f\nX=op://Work/q/f"}]`},
+		"one-time password":   {entries: `[{"name":"A","ref":"` + otp + `"}]`},
+		"repoints an entry":   {entries: `[{"name":"OWN","ref":"op://Work/z/f"}]`},
+		"twice the same name": {entries: `[{"name":"A","ref":"op://Work/z/f"},{"name":"A","ref":"op://Work/q/f"}]`},
+		"two lines in a comment": {
+			entries: `[{"name":"A","ref":"op://Work/z/f","comment":"t\nX=op://Work/q/f"}]`, asked: 1, names: []string{"A"}},
+		"asks to remove": {
+			entries: `[{"name":"OWN","ref":"op://Work/x/y","prev_ref":"op://Work/x/y","Remove":true,"remove":true}]`, names: []string{}},
+	} {
 		t.Run(name, func(t *testing.T) {
 			srv, _ := pickerServer(t, "OWN=op://Work/x/y")
 			pickerOp(t, nil)
-			stubAgent(t, srv)
-			reasons := stubPresence(t, answer)
-			err := runInit([]string{"--vault", "Work", "--items", "itm1"}, io.Discard, io.Discard)
-			if (err == nil) != (answer == nil) || len(*reasons) != 1 {
-				t.Errorf("err = %v, asked %q", err, *reasons)
+			reasons := stubPresence(t, nil)
+			path := os.Getenv("OPLOAD_PROFILE")
+			srv.holdList(path)
+			before := addSecretProfile(t)
+			var req agentRequest
+			if err := json.Unmarshal([]byte(`{"op":"init","entries":`+tc.entries+`}`), &req); err != nil {
+				t.Fatal(err)
 			}
-			if names := secretListNames(srv); slices.Contains(names, "GITLAB_DEPLOY_TOKEN") != (answer == nil) {
+			req.Profile = path
+			resp := srv.handle(req)
+			if resp.OK != (tc.names != nil) || len(*reasons) != tc.asked {
+				t.Errorf("%+v, asked %q", resp, *reasons)
+			}
+			if got := addSecretProfile(t); tc.names == nil && got != before {
+				t.Errorf("the file changed to %q", got)
+			}
+			file, err := loadProfile()
+			if err != nil || !sameEntries(file, srv.heldList().entries) {
+				t.Errorf("err = %v, the file has %v, the agent %v", err, file, srv.heldList().entries)
+			}
+			if names := secretListNames(srv); len(names) != 1+len(tc.names) || names[0] != "OWN" {
 				t.Errorf("the agent uses %v", names)
-			}
-			if !strings.Contains(addSecretProfile(t), "GITLAB_DEPLOY_TOKEN=") {
-				t.Error("the entry is not in the file")
 			}
 		})
 	}

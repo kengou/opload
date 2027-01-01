@@ -257,7 +257,7 @@ private func exchange(_ line: Data, at paths: PathsInfo, timeout: Duration, maxR
         let count = line.withUnsafeBytes { write(descriptor, $0.baseAddress! + sent, line.count - sent) }
         if count >= 0 {
             sent += count
-        } else if errno == EPIPE || errno == ECONNRESET {
+        } else if isDisconnected(errno) {
             // The agent may have answered before it closed.
             break
         } else if errno != EAGAIN && errno != EINTR {
@@ -277,7 +277,7 @@ private func exchange(_ line: Data, at paths: PathsInfo, timeout: Duration, maxR
             if end != nil {
                 return reply
             }
-        } else if count == 0 || errno == ECONNRESET {
+        } else if count == 0 || isDisconnected(errno) {
             // A reply that only lacks its newline still counts.
             guard !reply.isEmpty else { throw AgentError.closed }
             return reply
@@ -285,6 +285,12 @@ private func exchange(_ line: Data, at paths: PathsInfo, timeout: Duration, maxR
             throw systemError("read", errno)
         }
     }
+}
+
+/// The agent has closed the connection. macOS 26 says `ENOTCONN` when that
+/// happens in the middle of a write.
+private func isDisconnected(_ code: Int32) -> Bool {
+    [EPIPE, ECONNRESET, ENOTCONN].contains(code)
 }
 
 /// The checks of the Go client: an absolute path to a real directory (not a

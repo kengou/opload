@@ -36,7 +36,7 @@ SDK_SIGN_FLAGS := --entitlements cli/library-validation.entitlements --library-c
 #     --apple-id <apple-id-email> --team-id <team-id> --password <app-specific-password>
 NOTARY_PROFILE ?= opload-notary
 
-.PHONY: build sign notarize test app app-install app-test fuzz vet lint vuln check clean install all
+.PHONY: build sign notarize test app app-notarize app-install app-test fuzz vet lint vuln check clean install all
 
 all: check build
 
@@ -92,9 +92,24 @@ app:
 	codesign -f -s "$(CODESIGN_IDENTITY)" $(CODESIGN_FLAGS) Opload.app
 	app/verify-bundle.sh Opload.app
 
+# app-notarize: the same build, checked by Apple's notary service. The ticket is
+# stapled to the bundle, so Gatekeeper accepts it on any Mac, offline too. This
+# uploads the app to Apple. One-time setup: see NOTARY_PROFILE above. stapler fails
+# when Apple refused the app; `xcrun notarytool log <id>` then names the reason.
+app-notarize: app
+	@if [ "$(CODESIGN_IDENTITY)" = - ]; then \
+		echo "app-notarize: needs a Developer ID certificate, see docs/development.md" >&2; exit 1; \
+	fi
+	rm -f Opload.app.zip
+	ditto -c -k --keepParent Opload.app Opload.app.zip
+	xcrun notarytool submit Opload.app.zip --keychain-profile $(NOTARY_PROFILE) --wait --timeout 30m
+	rm -f Opload.app.zip
+	xcrun stapler staple Opload.app
+	spctl --assess --type execute --verbose=2 Opload.app
+
 # app-install: replace the copy in /Applications. The old one is removed first so
-# that no stale file survives.
-app-install: app
+# that no stale file survives. With NOTARIZE=1 it installs the notarized build.
+app-install: $(if $(NOTARIZE),app-notarize,app)
 	-osascript -e 'quit app id "com.opload.app"'
 	rm -rf /Applications/Opload.app
 	ditto Opload.app /Applications/Opload.app

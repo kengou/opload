@@ -2,38 +2,85 @@ name: CodeQL
 
 on:
   push:
-    branches: [main]
+    branches: [main] # the Security page shows the results of main
   pull_request:
   schedule:
     - cron: "41 5 * * 1"
 
 permissions: {}
 
+# A merge to main is its own group: GitHub drops a run that waits behind a newer one,
+# and the newer one may check another language.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  analyze:
-    name: Analyze (${{ matrix.language }})
-    runs-on: ${{ matrix.runner }}
+  # A macOS job is left out only if this job says "false". Without an answer, and in
+  # the weekly run, every job runs.
+  changes:
+    name: Changes (CodeQL)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      go: ${{ steps.needs.outputs.go }}
+      swift: ${{ steps.needs.outputs.swift }}
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          disable-sudo-and-containers: true
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the change and the branch without it
+          persist-credentials: false
+      - name: See which jobs the change needs
+        id: needs
+        run: .github/changes.sh >>"$GITHUB_OUTPUT"
+
+  actions:
+    name: Analyze (actions)
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
       security-events: write # for the results
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - language: actions
-            runner: ubuntu-24.04
-            build-mode: none
-          - language: go # its files are for macOS only
-            runner: macos-26
-            build-mode: manual
-          - language: swift
-            runner: macos-26
-            build-mode: manual
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: actions
+          build-mode: none
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:actions
+
+  go:
+    name: Analyze (go)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
+    runs-on: macos-26 # its files are for macOS only
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write # for the results
     steps:
       - name: Harden the runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -44,7 +91,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
-        if: matrix.language == 'go'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: cli/go.mod
@@ -52,16 +98,42 @@ jobs:
       - name: Start CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          languages: ${{ matrix.language }}
-          build-mode: ${{ matrix.build-mode }}
+          languages: go
+          build-mode: manual
       - name: Build the command
-        if: matrix.language == 'go'
         working-directory: cli # CodeQL does not recognise `go -C cli build`
         run: go build ./...
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:go
+
+  swift:
+    name: Analyze (swift)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.swift != 'false' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: write # for the results
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: swift
+          build-mode: manual
       - name: Build the app
-        if: matrix.language == 'swift'
         run: swift build --package-path app
       - name: Analyze
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          category: /language:${{ matrix.language }}
+          category: /language:swift

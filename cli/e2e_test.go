@@ -33,7 +33,7 @@ import (
 
 type e2eItem struct{ title, password, name string }
 
-// e2eItems are the Login items of the test vault. README.md lists them too. The
+// e2eItems are the Login items of the test vault. docs/development.md lists them too. The
 // second one has what a shell could trip over.
 var e2eItems = []e2eItem{
 	{"E2E plain", "dummy-plain-value", "E2E_PLAIN"},
@@ -444,15 +444,15 @@ func (e *e2e) noOtherVault(t *testing.T) {
 	}
 }
 
-// README.md tells which items to create.
-func TestE2E_ReadmeListsTheItems(t *testing.T) {
-	readme, err := os.ReadFile("../README.md")
+// docs/development.md tells which items to create.
+func TestE2E_DocsListTheItems(t *testing.T) {
+	docs, err := os.ReadFile("../docs/development.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, it := range e2eItems {
-		if !bytes.Contains(readme, []byte("| `"+it.title+"` | `"+it.password+"` |")) {
-			t.Errorf("README.md does not list %s with its password", it.title)
+		if !bytes.Contains(docs, []byte("| `"+it.title+"` | `"+it.password+"` |")) {
+			t.Errorf("docs/development.md does not list %s with its password", it.title)
 		}
 	}
 }

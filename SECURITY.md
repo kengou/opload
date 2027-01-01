@@ -6,5 +6,5 @@ names and made-up values are enough.
 
 Fixes go to the newest version on `main`. Older versions get none.
 
-What opload protects against, and what it does not, is in the
-[README](README.md), under "The list is kept in memory" and "The agent".
+What opload protects against, and what it does not, is in
+[docs/security.md](docs/security.md).

@@ -346,7 +346,7 @@ func TestDoctorAgent_LockWatch(t *testing.T) {
 	srv, _, _ := lockPolicyServer(t)
 	doctorAgentOp(t, nil)
 	doctorAgentWant(t, doctor(srv), "ok",
-		"registered for the screen-lock signal; repeat the lock test in the README after a macOS update")
+		"registered for the screen-lock signal; repeat the lock test in docs/development.md after a macOS update")
 
 	for _, policy := range []clearPolicy{{}, {sleep: true}} {
 		srv, _ := pickerServer(t)

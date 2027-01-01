@@ -34,7 +34,7 @@ var xdgDirNames = []string{"XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR
 const envTmpDir = "TMPDIR"
 
 // pathEnvNames are the variables that move opload's files. `doctor` lists them,
-// and so does README.md under "Menu bar app".
+// and so does docs/reference.md under "Settings" and "Files".
 var pathEnvNames = []string{"OPLOAD_RUNTIME_DIR", "OPLOAD_PROFILE", "OPLOAD_AUDIT_LOG",
 	"XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", envTmpDir}
 

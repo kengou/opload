@@ -94,5 +94,5 @@ func checkLockWatch(s *agentServer) (status, detail string) {
 	if !s.clearOn.lock {
 		return statusOK, "not in use: the agent is not set to forget secrets when the screen locks"
 	}
-	return statusOK, "registered for the screen-lock signal; repeat the lock test in the README after a macOS update"
+	return statusOK, "registered for the screen-lock signal; repeat the lock test in docs/development.md after a macOS update"
 }

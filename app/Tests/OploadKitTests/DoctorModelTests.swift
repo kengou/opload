@@ -104,7 +104,7 @@ func everyCheckHasAName(id: String, name: String) {
         await rig.model.run()
         returned = true
     }
-    for _ in 0..<200 where !returned {
+    for _ in 0..<3000 where !returned {
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(returned)

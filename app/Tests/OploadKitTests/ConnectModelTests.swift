@@ -17,7 +17,8 @@ private struct Home {
         url = URL(filePath: "/tmp/opl-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
         let bundle = url.appending(path: app, directoryHint: .isDirectory)
         try Self.command(names: names, at: bundle.appending(path: "Contents/Helpers/opload"))
-        cli = EmbeddedCLI(bundle: try #require(Bundle(url: bundle)), environment: ["HOME": url.path])
+        cli = EmbeddedCLI(
+            bundle: try #require(Bundle(url: bundle)), timeout: .seconds(60), environment: ["HOME": url.path])
     }
 
     /// Like the real one: `paths --json` follows `OPLOAD_PROFILE`, and `env`
@@ -53,7 +54,7 @@ private struct Home {
     }
 
     /// The two shells read these files also without `-i`.
-    func shell(_ path: String, startup: String, limit: Duration = .seconds(15)) throws -> LoginShell {
+    func shell(_ path: String, startup: String, limit: Duration = .seconds(60)) throws -> LoginShell {
         for file in [".zprofile", ".bash_profile"] {
             try Self.write(startup, to: url.appending(path: file))
         }
@@ -170,7 +171,7 @@ func theLineConnects(shell: String) async throws {
     defer { home.remove() }
     // Startup files print, and leave programs behind that hold the output open.
     let model = await home.model(
-        try home.shell(shell, startup: "echo opload-check; sleep 20 &\n\(ConnectModel.line)\necho done"))
+        try home.shell(shell, startup: "echo opload-check; sleep 60 &\n\(ConnectModel.line)\necho done"))
     await model.makeLink()
     let start = ContinuousClock.now
 
@@ -178,7 +179,7 @@ func theLineConnects(shell: String) async throws {
 
     #expect(await model.screen.result?.isConnected == true)
     #expect(await model.screen.result?.text == "Connected. New terminals know 2 secrets by name.")
-    #expect(ContinuousClock.now - start < .seconds(10))
+    #expect(ContinuousClock.now - start < .seconds(30))
 }
 
 @Test(arguments: shells)

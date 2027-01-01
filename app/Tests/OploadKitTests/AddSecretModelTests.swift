@@ -525,6 +525,7 @@ func anUnansweredAddMayStillBeWritten(error: AgentError, mayBe: Bool) async {
     let polls = rig.agent.count("status")
     rig.model.close()
     rig.model.close()
+    if mayBe { await rig.agent.arrived("status", count: polls + 1) }
     for _ in 0..<200 { await Task.yield() }
     #expect(rig.agent.count("status") == polls + (mayBe ? 1 : 0))
 }

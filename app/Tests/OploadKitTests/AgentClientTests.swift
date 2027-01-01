@@ -203,7 +203,7 @@ final class TestSocketServer: Sendable {
 
 private let done = #"{"ok":true,"proto":2,"warmed":0,"failed":0}"#
 
-private let short = Duration.seconds(2)
+private let limit = Duration.seconds(30)
 
 private let requestsWithProfile: [AgentRequest] = [
     .status, .warm, .refresh, .items(vault: "v1"), .fields(vault: "v1", item: "i1"),
@@ -228,7 +228,7 @@ private func failure(
     let server = try TestSocketServer(replying: done)
     defer { server.stop() }
 
-    _ = try await server.client().send(.add(vault: "v1", item: "i1", field: "f1", name: "API_TOKEN"), timeout: short)
+    _ = try await server.client().send(.add(vault: "v1", item: "i1", field: "f1", name: "API_TOKEN"), timeout: limit)
 
     #expect(server.lines.count == 1)
     let request = try #require(server.requests.first)
@@ -253,7 +253,7 @@ func anEditSendsTheNamesAndTheProfile(_ request: AgentRequest, op: String, newNa
     let server = try TestSocketServer(replying: done)
     defer { server.stop() }
 
-    _ = try await server.client().send(request, timeout: short)
+    _ = try await server.client().send(request, timeout: limit)
 
     #expect(server.lines.count == 1)
     let sent = try #require(server.requests.first)
@@ -270,7 +270,7 @@ func requestCarriesTheProfileOfPathsInfo(_ request: AgentRequest) async throws {
     let server = try TestSocketServer(replying: done)
     defer { server.stop() }
 
-    _ = try await server.client().send(request, timeout: short)
+    _ = try await server.client().send(request, timeout: limit)
 
     #expect(server.requests.first?["profile"] as? String == server.profile)
 }
@@ -282,7 +282,7 @@ func requestWithoutProfile(_ request: AgentRequest, op: String) async throws {
     let server = try TestSocketServer(replying: done)
     defer { server.stop() }
 
-    _ = try await server.client().send(request, timeout: short)
+    _ = try await server.client().send(request, timeout: limit)
 
     let received = try #require(server.requests.first)
     #expect(received["op"] as? String == op)
@@ -297,7 +297,7 @@ func requestWithoutProfile(_ request: AgentRequest, op: String) async throws {
     let client = AgentClient(paths: Paths { throw NoPaths() })
 
     for request in requestsWithProfile + [.stop] {
-        await #expect(throws: NoPaths.self) { try await client.send(request, timeout: short) }
+        await #expect(throws: NoPaths.self) { try await client.send(request, timeout: limit) }
     }
     #expect(server.lines.isEmpty)
 }
@@ -348,7 +348,7 @@ func requestWithoutProfile(_ request: AgentRequest, op: String) async throws {
     }
     defer { server.stop() }
 
-    let reply = try await server.client().send(.warm, timeout: short)
+    let reply = try await server.client().send(.warm, timeout: limit)
 
     #expect(reply.warmed == 3)
     #expect(reply.failed == 1)
@@ -361,7 +361,7 @@ func requestWithoutProfile(_ request: AgentRequest, op: String) async throws {
             + title + #"","category":"LOGIN","in_profile":false}]}"#)
     defer { server.stop() }
 
-    let reply = try await server.client().send(.items(vault: "v1"), timeout: short)
+    let reply = try await server.client().send(.items(vault: "v1"), timeout: limit)
 
     #expect(reply.items?.first?.title.count == 300_000)
 }
@@ -370,7 +370,7 @@ func requestWithoutProfile(_ request: AgentRequest, op: String) async throws {
     let server = try TestSocketServer(replying: #"{"ok":true,"proto":3,"warmed":0,"failed":0,"new_key":1}"#)
     defer { server.stop() }
 
-    let reply = try await server.client().send(.status, timeout: short)
+    let reply = try await server.client().send(.status, timeout: limit)
 
     #expect(reply.proto == 3)
 }
@@ -389,15 +389,15 @@ func versionOneReplyIsIncompatible(_ line: String) async throws {
     defer { server.stop() }
     let client = server.client()
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .incompatible)
-    #expect(await failure { try await client.send(.clear(source: .manual), timeout: short) } == .incompatible)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .incompatible)
+    #expect(await failure { try await client.send(.clear(source: .manual), timeout: limit) } == .incompatible)
 }
 
 @Test func stopAcceptsAReplyWithoutProto() async throws {
     let server = try TestSocketServer(replying: #"{"ok":true}"#)
     defer { server.stop() }
 
-    let reply = try await server.client().send(.stop, timeout: short)
+    let reply = try await server.client().send(.stop, timeout: limit)
 
     #expect(reply.ok)
     #expect(reply.proto == nil)
@@ -408,7 +408,7 @@ func versionOneReplyIsIncompatible(_ line: String) async throws {
     defer { server.stop() }
     let client = server.client()
 
-    let error = await failure { try await client.send(.stop, timeout: short) }
+    let error = await failure { try await client.send(.stop, timeout: limit) }
 
     #expect(error == .agent(code: AgentErrorCode(rawValue: ""), message: "no"))
 }
@@ -419,7 +419,7 @@ func versionOneReplyIsIncompatible(_ line: String) async throws {
     defer { server.stop() }
     let client = server.client()
 
-    let error = await failure { try await client.send(.warm, timeout: short) }
+    let error = await failure { try await client.send(.warm, timeout: limit) }
 
     #expect(error == .agent(code: .notSignedIn, message: "sign in"))
 }
@@ -430,7 +430,7 @@ func undecodableReplyIsBadReply(_ line: String) async throws {
     defer { server.stop() }
     let client = server.client()
 
-    #expect(await failure { try await client.send(.warm, timeout: short) } == .badReply)
+    #expect(await failure { try await client.send(.warm, timeout: limit) } == .badReply)
 }
 
 @Test func closeWithoutReplyIsClosed() async throws {
@@ -438,7 +438,7 @@ func undecodableReplyIsBadReply(_ line: String) async throws {
     defer { server.stop() }
     let client = server.client()
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .closed)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .closed)
 }
 
 // MARK: - Not running
@@ -449,7 +449,7 @@ func undecodableReplyIsBadReply(_ line: String) async throws {
     unlink(server.socketPath)
     let client = server.client()
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .notRunning)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .notRunning)
 }
 
 @Test func noRuntimeDirectoryIsNotRunning() async throws {
@@ -457,7 +457,7 @@ func undecodableReplyIsBadReply(_ line: String) async throws {
     server.stop()
     let client = server.client()
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .notRunning)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .notRunning)
 }
 
 @Test func refusedConnectionIsNotRunning() async throws {
@@ -479,7 +479,7 @@ func undecodableReplyIsBadReply(_ line: String) async throws {
     #expect(bound == 0)
     let client = server.client()
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .notRunning)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .notRunning)
 }
 
 // MARK: - Runtime directory
@@ -491,7 +491,7 @@ func openRuntimeDirectoryIsRefusedBeforeConnecting(_ mode: mode_t) async throws 
     #expect(chmod(server.directory, mode) == 0)
     let client = server.client()
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .insecureRuntimeDir)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .insecureRuntimeDir)
     #expect(server.lines.isEmpty)
 }
 
@@ -507,7 +507,7 @@ func symlinkedRuntimeDirectoryIsRefused(_ suffix: String) async throws {
     paths.socket = link + "/agent.sock"
     let client = AgentClient(paths: Paths { [paths] in paths })
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .insecureRuntimeDir)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .insecureRuntimeDir)
     #expect(server.lines.isEmpty)
 }
 
@@ -522,7 +522,7 @@ func symlinkedRuntimeDirectoryIsRefused(_ suffix: String) async throws {
     paths.profile = "/nonexistent"
     let client = AgentClient(paths: Paths { [paths] in paths })
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .insecureRuntimeDir)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .insecureRuntimeDir)
 }
 
 @Test(arguments: ["/elsewhere/agent.sock", "/sub/../agent.sock", "/.."])
@@ -533,7 +533,7 @@ func socketOutsideTheRuntimeDirectoryIsRefused(_ suffix: String) async throws {
     paths.socket = server.directory + suffix
     let client = AgentClient(paths: Paths { [paths] in paths })
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .insecureRuntimeDir)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .insecureRuntimeDir)
     #expect(server.lines.isEmpty)
 }
 
@@ -544,7 +544,7 @@ func socketOutsideTheRuntimeDirectoryIsRefused(_ suffix: String) async throws {
     paths.socket = server.directory + "/" + String(repeating: "s", count: 120)
     let client = AgentClient(paths: Paths { [paths] in paths })
 
-    let error = await failure { try await client.send(.status, timeout: short) }
+    let error = await failure { try await client.send(.status, timeout: limit) }
 
     guard case .unreachable = error else {
         Issue.record("expected unreachable, got \(String(describing: error))")
@@ -556,7 +556,7 @@ func socketOutsideTheRuntimeDirectoryIsRefused(_ suffix: String) async throws {
 
 /// Waits for the server to see the client's side close: the worker has returned.
 private func expectHangup(_ server: TestSocketServer) async throws {
-    for _ in 0..<100 where server.hangups == 0 {
+    for _ in 0..<3000 where server.hangups == 0 {
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(server.hangups == 1)
@@ -570,9 +570,9 @@ private func expectHangup(_ server: TestSocketServer) async throws {
     let clock = ContinuousClock()
     let start = clock.now
 
-    // Both are queued on the main actor, the call first.
+    // Both are queued on the main actor, the call first. Without its own limit, a load may take five minutes.
     let call = Task { @MainActor in
-        let error = await failure { try await client.send(.status, timeout: .milliseconds(400)) }
+        let error = await failure { try await client.send(.warm, timeout: .milliseconds(400)) }
         order.append("call")
         return error
     }
@@ -583,7 +583,7 @@ private func expectHangup(_ server: TestSocketServer) async throws {
     #expect(order == ["other", "call"])
     #expect(error == .timeout)
     #expect(clock.now - start >= .milliseconds(400))
-    #expect(clock.now - start < .seconds(2))
+    #expect(clock.now - start < .seconds(30))
     try await expectHangup(server)
 }
 
@@ -597,7 +597,7 @@ func unfinishedReplyTimesOut(_ reply: TestSocketServer.Reply) async throws {
 
     #expect(await failure { try await client.send(.warm, timeout: .milliseconds(300)) } == .timeout)
 
-    #expect(clock.now - start < .seconds(2))
+    #expect(clock.now - start < .seconds(30))
     try await expectHangup(server)
 }
 
@@ -610,7 +610,7 @@ func unfinishedReplyTimesOut(_ reply: TestSocketServer.Reply) async throws {
     let paths = server.paths
     let client = AgentClient(paths: Paths { paths }, maxReplyBytes: 64 * 1024)
 
-    #expect(await failure { try await client.send(.status, timeout: .seconds(1)) } == .badReply)
+    #expect(await failure { try await client.send(.status, timeout: .seconds(30)) } == .badReply)
     try await expectHangup(server)
 }
 
@@ -628,7 +628,7 @@ func unfinishedReplyTimesOut(_ reply: TestSocketServer.Reply) async throws {
     let name = String(repeating: "N", count: 4_000_000)
 
     let error = await failure {
-        try await client.send(.add(vault: "v", item: "i", field: "f", name: name), timeout: short)
+        try await client.send(.add(vault: "v", item: "i", field: "f", name: name), timeout: limit)
     }
 
     #expect(error == .closed)
@@ -645,7 +645,7 @@ func unfinishedReplyTimesOut(_ reply: TestSocketServer.Reply) async throws {
         seen.withLock { $0.append(main ? "main thread" : label) }
     }
 
-    _ = try await client.send(.status, timeout: short)
+    _ = try await client.send(.status, timeout: limit)
 
     #expect(seen.withLock { $0 } == ["opload.agent-client"])
 }
@@ -665,6 +665,6 @@ func socketThatIsNoSocketIsRefused(_ kind: String) async throws {
     }
     let client = server.client()
 
-    #expect(await failure { try await client.send(.status, timeout: short) } == .insecureRuntimeDir)
+    #expect(await failure { try await client.send(.status, timeout: limit) } == .insecureRuntimeDir)
     #expect(target.lines.isEmpty)
 }

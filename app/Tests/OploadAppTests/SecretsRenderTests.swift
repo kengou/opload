@@ -624,7 +624,7 @@ private final class Running: AgentTransport {
     let content = SecretsView.content(
         monitor: monitor, router: ConsoleRouter(), edit: EntryEdit(monitor: monitor), now: now)
     content.load()
-    for _ in 0..<200 where !agent.sent.contains(.warm) {
+    for _ in 0..<3000 where !agent.sent.contains(.warm) {
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(agent.sent.contains(.warm))
@@ -723,7 +723,7 @@ func aChangedProfileFileIsShown(width: Int, usable: Bool) throws {
     let content = SecretsView.content(monitor: monitor, router: ConsoleRouter(), edit: edit, now: now)
     for (press, request) in [(content.putBack, AgentRequest.restoreProfile), (content.useChanged, .useProfile)] {
         press()
-        for _ in 0..<200 where !agent.sent.contains(request) || edit.isRunning {
+        for _ in 0..<3000 where !agent.sent.contains(request) || edit.isRunning {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(agent.sent.contains(request))

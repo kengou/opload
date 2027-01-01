@@ -1513,7 +1513,7 @@ func stopAgentWhenThePollAfterItIsClosed(closed: Int) async {
     expectStopped(rig)
 }
 
-@Test @MainActor func stopAgentWaitsForTheOldOneToEnd() async throws {
+@Test @MainActor func stopAgentWaitsForTheOldOneToEnd() async {
     let rig = await running()
     rig.agent.afterStop(.success(FakeTransport.reply(status: FakeTransport.status())), .failure(AgentError.notRunning))
 
@@ -1522,11 +1522,9 @@ func stopAgentWhenThePollAfterItIsClosed(closed: Int) async {
         await rig.monitor.stopAgent()
         stopped = true
     }
-    for _ in 0..<200 where !stopped {
-        rig.clock.advance(by: .milliseconds(100))
-        try await Task.sleep(for: .milliseconds(5))
-    }
-    #expect(stopped)
+    await rig.clock.idle()
+    #expect(!stopped)
+    await advance(rig.clock, times: 1)
     await stop.value
 
     expectStopped(rig)

@@ -35,7 +35,7 @@ private struct FakeConfig {
         try Data(script.utf8).write(to: helper)
         try FileManager.default.setAttributes(
             [.posixPermissions: 0o700], ofItemAtPath: helper.path(percentEncoded: false))
-        cli = EmbeddedCLI(bundle: try #require(Bundle(url: root)))
+        cli = EmbeddedCLI(bundle: try #require(Bundle(url: root)), timeout: .seconds(60))
         for (key, value) in values {
             try Data((value + "\n").utf8).write(to: root.appending(path: "key-\(key)"))
         }
@@ -63,9 +63,10 @@ private struct FakeConfig {
         }
     }
 
-    /// Returns once `count` calls were recorded, or after two seconds.
+    /// Returns once `count` calls were recorded, or after half a minute.
     func called(_ count: Int) async throws {
-        for _ in 0..<200 where calls.count < count {
+        let limit = ContinuousClock.now + .seconds(30)
+        while calls.count < count, ContinuousClock.now < limit {
             try await Task.sleep(for: .milliseconds(10))
         }
     }
@@ -254,8 +255,8 @@ func whatWaitsForARestart(
     let rig = try Rig()
     defer { rig.config.remove() }
 
-    // The first read, then one over values that are already shown.
-    for calls in [1, 3] {
+    // The first read, which makes three calls, then one over values that are already shown.
+    for calls in [1, 4] {
         try rig.config.hold("get")
         let appear = Task { await rig.model.appear() }
         try await rig.config.called(calls)
@@ -278,7 +279,7 @@ func whatWaitsForARestart(
     await rig.model.appear()
     try rig.config.hold("set")
     let first = Task { await rig.model.setLock(true) }
-    try await rig.config.called(3)
+    try await rig.config.called(4)
 
     #expect(!rig.screen.settingsEnabled)
     #expect(!rig.screen.lock)

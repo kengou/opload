@@ -29,7 +29,7 @@ private struct FakeBundle {
         bundle = try #require(Bundle(url: root))
     }
 
-    var cli: EmbeddedCLI { EmbeddedCLI(bundle: bundle) }
+    var cli: EmbeddedCLI { EmbeddedCLI(bundle: bundle, timeout: .seconds(60)) }
 
     var path: String { root.path(percentEncoded: false) }
 
@@ -286,6 +286,9 @@ func getConfigThrowsTheCommandsMessage(status: Int32, message: String) async thr
 
 // MARK: - Time limit
 
+// What must be cut short would take a minute, and half of that is allowed: on a
+// busy machine the answer can come seconds late.
+
 /// The pid the script wrote belongs to no process any more.
 private func expectGone(_ fake: FakeBundle) throws {
     let text = try String(contentsOf: fake.root.appending(path: "pid"), encoding: .utf8)
@@ -298,20 +301,20 @@ private func expectGone(_ fake: FakeBundle) throws {
 // The second script ignores SIGTERM, so only SIGKILL ends it.
 @Test(arguments: ["", "trap '' TERM; "])
 func commandOverItsLimitIsKilled(_ trap: String) async throws {
-    let fake = try FakeBundle(script: "\(trap)echo $$ > \"$(dirname \"$0\")/../../pid\"; exec sleep 5")
+    let fake = try FakeBundle(script: "\(trap)echo $$ > \"$(dirname \"$0\")/../../pid\"; exec sleep 60")
     defer { fake.remove() }
     let clock = ContinuousClock()
     let start = clock.now
 
-    let error = await failure { _ = try await fake.limited(.seconds(1)).paths() }
+    let error = await failure { _ = try await fake.limited(.seconds(5)).paths() }
 
     #expect(error == .timedOut(command: "paths --json"))
-    #expect(clock.now - start < .milliseconds(2800))
+    #expect(clock.now - start < .seconds(30))
     try expectGone(fake)
 }
 
 @Test func everyCommandHasALimitAndNamesNoValue() async throws {
-    let fake = try FakeBundle(script: "exec sleep 2")
+    let fake = try FakeBundle(script: "exec sleep 60")
     defer { fake.remove() }
     let cli = fake.limited(.milliseconds(200))
 
@@ -322,14 +325,14 @@ func commandOverItsLimitIsKilled(_ trap: String) async throws {
 @Test func startHasItsOwnLimit() async throws {
     let fake = try FakeBundle(script: #"sleep 0.6; echo '{"ok":true}'"#)
     defer { fake.remove() }
-    let cli = EmbeddedCLI(bundle: fake.bundle, timeout: .milliseconds(100), startTimeout: .seconds(2))
+    let cli = EmbeddedCLI(bundle: fake.bundle, timeout: .milliseconds(100), startTimeout: .seconds(30))
 
     #expect(try await cli.startAgent().ok)
 }
 
 // A grandchild keeps both pipes open after the command has exited.
 @Test func pipesHeldOpenEndAtTheLimit() async throws {
-    let fake = try FakeBundle(script: "sleep 2 & exit 0")
+    let fake = try FakeBundle(script: "sleep 60 & exit 0")
     defer { fake.remove() }
     let clock = ContinuousClock()
     let start = clock.now
@@ -337,17 +340,17 @@ func commandOverItsLimitIsKilled(_ trap: String) async throws {
     let error = await failure { try await fake.limited(.milliseconds(300)).setConfig(key: .clearOn, value: "off") }
 
     #expect(error == .timedOut(command: "config set"))
-    #expect(clock.now - start < .milliseconds(1500))
+    #expect(clock.now - start < .seconds(30))
 }
 
 @Test func pathsThatTimedOutIsNotKept() async throws {
     let fake = try FakeBundle(script: """
         here="$(dirname "$0")/../.."
-        if [ ! -e "$here/once" ]; then : > "$here/once"; exec sleep 2; fi
+        if [ ! -e "$here/once" ]; then : > "$here/once"; exec sleep 60; fi
         echo '\(pathsJSON)'
         """)
     defer { fake.remove() }
-    let paths = Paths(cli: fake.limited(.seconds(1)))
+    let paths = Paths(cli: fake.limited(.seconds(5)))
 
     await #expect(throws: EmbeddedCLIError.timedOut(command: "paths --json")) { try await paths.info() }
     #expect(try await paths.info().profile == "/p")

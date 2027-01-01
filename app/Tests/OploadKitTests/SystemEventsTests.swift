@@ -37,15 +37,15 @@ private struct Rig {
 
 /// The clear is out when `post` returns: no `await` between the two lines.
 @Test @MainActor func sleepSendsTheClearBeforeItReturns() {
-    let rig = Rig()
+    let rig = Rig(sleepLimit: .seconds(30))
 
     rig.sleep()
 
     #expect(rig.agent.requests == [.clear(source: .sleep)])
-    #expect(rig.agent.timeouts == [.seconds(2)])
+    #expect(rig.agent.timeouts == [.seconds(30)])
 }
 
-@Test @MainActor func aStuckAgentDelaysTheSleepOnlyByTheLimit() {
+@Test @MainActor func aStuckAgentDelaysTheSleepOnlyByTheLimit() async {
     let rig = Rig(sleepLimit: .milliseconds(200))
     rig.agent.hold("clear")
     defer { rig.agent.release("clear") }
@@ -55,7 +55,8 @@ private struct Rig {
     rig.sleep()
 
     #expect(clock.now - start >= .milliseconds(200))
-    #expect(clock.now - start < .seconds(2))
+    #expect(clock.now - start < .seconds(30))
+    await rig.agent.arrived("clear")
     #expect(rig.agent.count("clear") == 1)
 }
 

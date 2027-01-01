@@ -54,7 +54,7 @@ public struct AuditSnapshot: Sendable, Equatable {
     public var entries: [AuditEntry] { records.map(\.entry) }
 
     public func reads(since start: Date) -> [AuditRecord] {
-        records.filter { $0.isRead && $0.date >= start }
+        records.filter { $0.date >= start && $0.isRead }
     }
 
     public var lastRead: AuditRecord? {
@@ -68,7 +68,7 @@ public struct AuditSnapshot: Sendable, Equatable {
         calendar.timeZone = timeZone
         guard let span = calendar.dateInterval(of: .day, for: day) else { return [:] }
         var counts: [String: [String: Int]] = [:]
-        for record in records where record.isRead && record.date >= span.start && record.date < span.end {
+        for record in records where record.date >= span.start && record.date < span.end && record.isRead {
             guard let name = record.name else { continue }
             counts[name, default: [:]][record.caller.key, default: 0] += 1
         }
@@ -78,6 +78,14 @@ public struct AuditSnapshot: Sendable, Equatable {
 
 /// Tails the log files of one directory. All file work runs on this actor.
 public actor AuditStore {
+    /// Keep just the cursor for notifications, the days the popover can show,
+    /// or the entire log for the console.
+    enum History: Equatable, Sendable {
+        case none
+        case since(Date)
+        case all
+    }
+
     /// As `auditRetentionDays` in audit.go.
     private static let retentionDays = 14
     /// A longer line is counted as undecodable and never held whole.
@@ -86,6 +94,7 @@ public actor AuditStore {
     private struct LogFile {
         var device: dev_t
         var inode: ino_t
+        var keepsHistory: Bool
         var offset: off_t = 0
         /// The start of a line whose newline is not written yet.
         var partial = Data()
@@ -128,22 +137,44 @@ public actor AuditStore {
     /// order. The first refresh, a replaced or shrunk file and one that was gone
     /// and came back only set a new baseline: nothing of theirs counts.
     public func refreshReportingAppended() -> (snapshot: AuditSnapshot, appended: [AuditRecord]) {
+        refresh(history: .all, reportAppends: true)
+    }
+
+    func refresh(history: History, reportAppends: Bool) -> (snapshot: AuditSnapshot, appended: [AuditRecord]) {
+        let first: String? = switch history {
+        case .none: nil
+        case .since(let date): "access-\(date.formatted(.iso8601.year().month().day())).log"
+        case .all: ""
+        }
         var appended: [AuditRecord] = []
         let names = retainedNames()
-        var changed = false
-        for gone in Set(files.keys).subtracting(names) {
+        var changed = Set(files.keys).subtracting(names)
+        for gone in changed {
             files[gone] = nil
-            changed = true
         }
-        for name in names where update(name, appended: &appended) {
-            changed = true
+        var canExtend = true
+        for name in names {
+            let keep = first.map { name >= $0 } ?? false
+            let before = appended.count
+            let wasKept = files[name]?.keepsHistory
+            if update(name, keep: keep, reportAppends: reportAppends, appended: &appended) {
+                changed.insert(name)
+            }
+            // Restored history and notification-only rows are not extensions
+            // of the current snapshot.
+            if (wasKept == false && keep) || (!keep && appended.count != before) {
+                canExtend = false
+            }
         }
         seen.formUnion(names)
         hasBaseline = true
-        if changed {
-            snapshot = assemble()
+        if !changed.isEmpty {
+            // Only a true append to the last file can extend the snapshot.
+            // An earlier file might have to go before an equal timestamp.
+            let lastFileOnly = changed.count == 1 && changed.first == names.last
+            snapshot = assemble(appending: canExtend && lastFileOnly ? appended : [])
         }
-        return (snapshot, appended)
+        return (snapshot, reportAppends ? appended : [])
     }
 
     private func retainedNames() -> [String] {
@@ -169,7 +200,9 @@ public actor AuditStore {
     }
 
     /// Brings one file up to date; true when its records or counts changed.
-    private func update(_ name: String, appended: inout [AuditRecord]) -> Bool {
+    private func update(
+        _ name: String, keep: Bool, reportAppends: Bool, appended: inout [AuditRecord]
+    ) -> Bool {
         let path = directory.appending(path: name).path(percentEncoded: false)
         // No symlink is followed, and a FIFO must not block the open.
         let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -186,20 +219,79 @@ public actor AuditStore {
         if let known = files[name], known.device == info.st_dev, known.inode == info.st_ino,
             info.st_size >= known.offset
         {
+            guard info.st_size > known.offset || known.keepsHistory != keep else { return false }
             file = known
             isAppend = true
         } else {
             changed = files[name] != nil
             isAppend = hasBaseline && !seen.contains(name)
-            file = LogFile(device: info.st_dev, inode: info.st_ino)
+            file = LogFile(device: info.st_dev, inode: info.st_ino, keepsHistory: keep)
         }
         // Let go of the stored copy so that appending does not copy the records.
         files[name] = nil
 
-        let before = file.records.count
-        var buffer = [UInt8](repeating: 0, count: Self.maxLineBytes)
-        while file.offset < info.st_size {
-            let wanted = Int(min(off_t(buffer.count), info.st_size - file.offset))
+        if keep != file.keepsHistory {
+            changed = true
+            if keep {
+                // Rebuild up to the old cursor first. Only records completed
+                // after it may trigger notifications, even on the first open.
+                let end = file.offset
+                file = LogFile(device: info.st_dev, inode: info.st_ino, keepsHistory: true)
+                _ = read(descriptor, through: end, into: &file)
+            } else {
+                file.keepsHistory = false
+                file.records = []
+                file.undecodable = 0
+            }
+        }
+
+        if !keep && (!reportAppends || !isAppend) {
+            // No consumer for these bytes. A trailing partial line may still
+            // be completed later, so remember just that line.
+            if file.offset != info.st_size {
+                skipHistory(descriptor, through: info.st_size, into: &file)
+            }
+        } else {
+            let before = file.records.count
+            if read(descriptor, through: info.st_size, into: &file) && keep {
+                changed = true
+            }
+            // The snapshot also uses this tail when notifications are off.
+            if isAppend {
+                appended += file.records[before...]
+            }
+            if !keep {
+                file.records = []
+                file.undecodable = 0
+            }
+        }
+        files[name] = file
+        return changed
+    }
+
+    private func skipHistory(_ descriptor: Int32, through end: off_t, into file: inout LogFile) {
+        file.offset = end
+        file.partial = Data()
+        file.skipping = false
+        var last: UInt8 = 0
+        guard end > 0, pread(descriptor, &last, 1, end - 1) == 1 else { return }
+        bytesRead += 1
+        guard last != UInt8(ascii: "\n") else { return }
+        let size = Int(min(off_t(Self.maxLineBytes + 1), end))
+        var tail = [UInt8](repeating: 0, count: size)
+        guard pread(descriptor, &tail, size, end - off_t(size)) == size else { return }
+        bytesRead += size
+        let start = tail.lastIndex(of: UInt8(ascii: "\n")).map { $0 + 1 } ?? 0
+        file.skipping = size - start > Self.maxLineBytes
+        if !file.skipping { file.partial = Data(tail[start...]) }
+    }
+
+    private func read(_ descriptor: Int32, through end: off_t, into file: inout LogFile) -> Bool {
+        var changed = false
+        let size = Int(min(off_t(Self.maxLineBytes), end - file.offset))
+        var buffer = [UInt8](repeating: 0, count: size)
+        while file.offset < end {
+            let wanted = Int(min(off_t(buffer.count), end - file.offset))
             let count = pread(descriptor, &buffer, wanted, file.offset)
             guard count > 0 else { break }
             file.offset += off_t(count)
@@ -208,10 +300,6 @@ public actor AuditStore {
                 changed = true
             }
         }
-        if isAppend {
-            appended += file.records[before...]
-        }
-        files[name] = file
         return changed
     }
 
@@ -254,18 +342,20 @@ public actor AuditStore {
         return AuditRecord(entry: entry, date: date)
     }
 
-    private func assemble() -> AuditSnapshot {
-        let ordered = files.sorted { $0.key < $1.key }.map(\.value)
-        var records = ordered.flatMap(\.records)
-        // Concurrent writers can leave lines slightly out of order. The position
-        // breaks ties: timestamps have whole seconds.
-        if zip(records, records.dropFirst()).contains(where: { $0.date > $1.date }) {
-            records = records.enumerated()
-                .sorted { ($0.element.date, $0.offset) < ($1.element.date, $1.offset) }
-                .map(\.element)
+    private func assemble(appending tail: [AuditRecord]) -> AuditSnapshot {
+        var records: [AuditRecord]
+        if let first = tail.first, let last = snapshot.records.last, first.date >= last.date,
+            !zip(tail, tail.dropFirst()).contains(where: { $0.date > $1.date })
+        {
+            // Old lines were already sorted, even if they arrived out of order.
+            records = snapshot.records + tail
+        } else {
+            records = files.sorted { $0.key < $1.key }.flatMap { $0.value.records }
+            // Stable sort preserves file order for equal whole-second timestamps.
+            records.sort { $0.date < $1.date }
         }
         return AuditSnapshot(
-            records: records, undecodableLines: ordered.reduce(0) { $0 + $1.undecodable },
+            records: records, undecodableLines: files.values.reduce(0) { $0 + $1.undecodable },
             timeZone: timeZone)
     }
 }

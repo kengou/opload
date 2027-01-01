@@ -100,7 +100,7 @@ struct PopoverView: View {
     }
 
     func openLastRead() {
-        router.showLastRead(in: monitor.snapshot)
+        router.showLastRead(in: monitor.snapshot, status: monitor.status)
         openConsole()
     }
 

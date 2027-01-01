@@ -39,6 +39,7 @@ private final class AppServices {
     let paths: LoadedPaths
     let router = ConsoleRouter()
     let monitor: AgentMonitor
+    let console: ConsoleModels
     let notifications: ReadNotifications
     /// Reads the settings file for the monitor, also while no Settings screen is up.
     let settings: SettingsModel
@@ -51,6 +52,7 @@ private final class AppServices {
         let transport = AgentClient(paths: paths)
         self.paths = LoadedPaths(paths: paths)
         monitor = AgentMonitor(transport: transport, starter: cli, paths: paths)
+        console = ConsoleModels(monitor: monitor, router: router)
         events = SystemEvents(monitor: monitor)
         // Here, before the launch ends: a click that starts the app is delivered.
         let router = router
@@ -84,7 +86,7 @@ struct OploadApp: App {
         .menuBarExtraStyle(.window)
 
         Window("Opload", id: "console") {
-            ConsoleView()
+            ConsoleView(models: services.console)
                 .environment(monitor)
                 .environment(services.router)
                 .environment(services.paths)

@@ -8,11 +8,13 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -36,7 +38,7 @@ type auditFilter struct {
 func parseSinceDuration(s string) (time.Duration, error) {
 	if n, ok := strings.CutSuffix(s, "d"); ok {
 		days, err := strconv.Atoi(n)
-		if err != nil || days <= 0 {
+		if err != nil || days <= 0 || days > int(math.MaxInt64/(24*time.Hour)) {
 			return 0, fmt.Errorf("invalid --since %q: expected a positive day count like 7d", s)
 		}
 		return time.Duration(days) * 24 * time.Hour, nil
@@ -150,11 +152,16 @@ func collectAuditEntries(f auditFilter, now time.Time, stderr io.Writer) ([]audi
 		}
 		if !cutoff.IsZero() {
 			dateStr := strings.TrimSuffix(strings.TrimPrefix(name, "access-"), ".log")
-			if d, err := time.Parse(time.DateOnly, dateStr); err == nil && d.Before(cutoff.AddDate(0, 0, -1)) {
+			if d, err := time.Parse(time.DateOnly, dateStr); err == nil && d.Before(cutoff.UTC().Truncate(24*time.Hour)) {
 				continue // whole file is older than the cutoff day
 			}
 		}
-		data, err := readAuditFile(filepath.Join(dir, name))
+		_, err := readAuditFile(filepath.Join(dir, name), func(line []byte) {
+			var e auditEntry
+			if json.Unmarshal(line, &e) == nil && auditMatches(e, f, cutoff) {
+				out = append(out, e)
+			}
+		})
 		if errors.Is(err, errNotRegular) {
 			fmt.Fprintf(stderr, "warn: audit log skipped: %v\n", err)
 			continue
@@ -162,31 +169,58 @@ func collectAuditEntries(f auditFilter, now time.Time, stderr io.Writer) ([]audi
 		if err != nil {
 			return nil, err
 		}
-		for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
-			if line == "" {
-				continue
-			}
-			var e auditEntry
-			if err := json.Unmarshal([]byte(line), &e); err != nil {
-				continue // tolerate a corrupt line rather than failing the query
-			}
-			if auditMatches(e, f, cutoff) {
-				out = append(out, e)
-			}
-		}
 	}
 	// RFC3339 UTC timestamps are fixed-width, so lexical order is time order.
-	sort.Slice(out, func(i, j int) bool { return out[i].Ts < out[j].Ts })
+	// Preserve file order among writes within the same second.
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Ts < out[j].Ts })
 	return out, nil
 }
 
-func readAuditFile(path string) ([]byte, error) {
-	f, _, err := openRegularFile(path, os.O_RDONLY, 0)
+// Allow a whole profile-sized field, JSON escaping and metadata, but never
+// buffer an unbounded line from a damaged log.
+const maxAuditLineBytes = 8 * maxProfileSize
+
+// readAuditFile counts newlines for doctor and optionally visits each line for
+// audit. Read only what was present at open, even if a writer keeps appending.
+// Only a requested line larger than the reader's buffer needs a separate copy.
+func readAuditFile(path string, visit func([]byte)) (int, error) {
+	f, info, err := openRegularFile(path, os.O_RDONLY, 0)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	defer f.Close()
-	return io.ReadAll(f)
+	r := bufio.NewReader(io.LimitReader(f, info.Size()))
+	var partial []byte
+	skipping := false
+	lines := 0
+	for {
+		line, err := r.ReadSlice('\n')
+		if visit != nil && !skipping {
+			if len(partial)+len(line) > maxAuditLineBytes {
+				skipping = true
+				partial = nil
+			} else if len(partial) > 0 || errors.Is(err, bufio.ErrBufferFull) {
+				partial = append(partial, line...)
+				line = partial
+			}
+		}
+		switch {
+		case err == nil:
+			lines++
+		case errors.Is(err, bufio.ErrBufferFull):
+			continue
+		case !errors.Is(err, io.EOF):
+			return 0, err
+		}
+		if visit != nil && !skipping && len(line) != 0 {
+			visit(line)
+		}
+		partial = nil
+		skipping = false
+		if err != nil { // EOF, possibly after a line without its final newline
+			return lines, nil
+		}
+	}
 }
 
 func auditMatches(e auditEntry, f auditFilter, cutoff time.Time) bool {

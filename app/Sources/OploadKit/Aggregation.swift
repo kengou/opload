@@ -3,7 +3,7 @@
 import Foundation
 
 /// From the earliest load of an entry still held to the latest expiry.
-private struct Window {
+struct LoadWindow {
     let start: Date
     let end: Date
 
@@ -44,16 +44,23 @@ public struct StripModel: Sendable, Equatable {
     public let now: Double
     /// One per read inside the window, oldest first; the count of reads so far.
     public let marks: [Double]
+    /// Also used for the footer, so out-of-window rows never contradict the count.
+    let lastRead: AuditRecord?
 
     /// Nil when nothing is held.
     public init?(status: AgentStatus?, snapshot: AuditSnapshot, now: Date) {
-        guard let window = Window(status) else { return nil }
+        guard let window = LoadWindow(status) else { return nil }
         start = window.start
         end = window.end
         self.now = window.fraction(now)
-        marks = snapshot.reads(since: window.start)
-            .filter { window.contains($0.date) }
-            .map { window.mark($0.date) }
+        var positions: [Double] = []
+        var last: AuditRecord?
+        for record in snapshot.records where window.contains(record.date) && record.isRead {
+            positions.append(window.mark(record.date))
+            last = record
+        }
+        marks = positions
+        lastRead = last
     }
 }
 
@@ -80,14 +87,14 @@ public struct LaneModel: Sendable, Equatable, Identifiable {
     /// In profile order.
     public static func lanes(status: AgentStatus?, snapshot: AuditSnapshot, now: Date) -> [LaneModel] {
         guard let status else { return [] }
-        let window = Window(status)
+        let window = LoadWindow(status)
         var marks: [String: [Double]] = [:]
         if let window {
             // Of each secret since its own last load; none without one.
             let loads = Dictionary(
                 status.entries.compactMap { entry in date(entry.cachedAt).map { (entry.name, $0) } },
                 uniquingKeysWith: { first, _ in first })
-            for record in snapshot.reads(since: window.start) where window.contains(record.date) {
+            for record in snapshot.records where window.contains(record.date) && record.isRead {
                 guard let name = record.name, let loaded = loads[name], record.date >= loaded else { continue }
                 marks[name, default: []].append(window.mark(record.date))
             }

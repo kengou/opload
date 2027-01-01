@@ -237,9 +237,22 @@ func TestCancel_SecondOneFindsNothing(t *testing.T) {
 
 // Requests that cannot run `op` do not count, and are not stopped.
 func TestCancel_OtherRequestsDoNotCount(t *testing.T) {
+	// Status and stop skip caller tracing. Pause them after accept, at the
+	// same point where the audited requests below pause to trace their caller.
+	for _, op := range []string{agentOpStatus, agentOpStop} {
+		srv := newTestServer(t, "A=op://W/a/f")
+		req := agentRequest{Op: op}
+		ctx, answered := srv.accept(req)
+		cancelWant(t, srv, false)
+		resp := srv.answer(ctx, req)
+		answered()
+		if !resp.OK {
+			t.Errorf("%s: %v", op, resp.Error)
+		}
+	}
 	for _, line := range []string{
-		`{"op":"status"}`, `{"op":"clear","source":"manual"}`, `{"op":"remove","name":"A","profile":"%s"}`,
-		`{"op":"rename","name":"A","new_name":"A2","profile":"%s"}`, `{"op":"stop"}`,
+		`{"op":"clear","source":"manual"}`, `{"op":"remove","name":"A","profile":"%s"}`,
+		`{"op":"rename","name":"A","new_name":"A2","profile":"%s"}`,
 	} {
 		srv := newTestServer(t, "A=op://W/a/f")
 		srv.logOut = io.Discard

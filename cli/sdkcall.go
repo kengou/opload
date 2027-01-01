@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"strings"
 	"time"
 )
 
@@ -270,18 +271,26 @@ func (l *load) fetch(e profileEntry) (cv cachedValue, cached *bool, err error) {
 		err = context.Cause(l.ctx)
 	}
 	if err != nil {
-		if !errors.Is(err, context.Canceled) {
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, errNotListed) {
 			refs := []string{e.Ref}
 			if l.err != nil {
 				refs = l.refs
+				if s.list == nil {
+					// Before approval every request can name a different profile.
+					// This failed connection covers the entire current load.
+					s.lastErrors = make(map[string]readError, len(refs))
+				}
 			}
+			last := readError{text: lastErrorText(err.Error()), code: errorCodeOf(err), at: now}
 			for _, ref := range refs {
-				s.lastErrors[ref] = readError{text: lastErrorText(err.Error()), code: errorCodeOf(err), at: now}
+				s.lastErrors[strings.Clone(ref)] = last
 			}
 		}
 		return cachedValue{}, cached, err
 	}
 	cv = cachedValue{value: read.value, fetchedAt: now}
-	l.read[e.Ref] = cv
+	// A ref is a substring of the profile. A cache key that survives edits
+	// should not keep the entire previous file alive.
+	l.read[strings.Clone(e.Ref)] = cv
 	return cv, cached, nil
 }

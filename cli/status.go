@@ -143,10 +143,12 @@ func (s *agentServer) handleStatus(req agentRequest) agentResponse {
 	} else {
 		if list == nil {
 			list = readSecretList(path)
+			titles = profileTitles(string(list.data))
+		} else {
+			titles = list.titles
+			st.ProfileChange, _ = s.profileChanged()
 		}
 		st.Profile, entries, err = list.path, list.entries, list.err
-		titles = profileTitles(string(list.data))
-		st.ProfileChange, _ = s.profileChanged()
 	}
 	if err != nil {
 		st.ProfileError, st.ProfileErrorCode = err.Error(), errorCodeOf(err)

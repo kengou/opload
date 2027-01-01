@@ -10,6 +10,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -27,7 +28,8 @@ type secretList struct {
 	path    string
 	data    []byte // nil when there was no file
 	entries []profileEntry
-	err     error // why there are no entries
+	err     error             // why there are no entries
+	titles  map[string]string // sanitized once when this list becomes the agent's
 }
 
 func readSecretList(path string) *secretList {
@@ -59,8 +61,21 @@ func (s *agentServer) heldList() *secretList {
 }
 
 func (s *agentServer) setList(l *secretList) {
+	if l != nil {
+		l.titles = profileTitles(string(l.data))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.list == nil && l != nil && len(s.lastErrors) > 0 {
+		// Before this approval, failed requests could name a different file.
+		kept := make(map[string]readError)
+		for _, e := range l.entries {
+			if last, ok := s.lastErrors[e.Ref]; ok {
+				kept[strings.Clone(e.Ref)] = last
+			}
+		}
+		s.lastErrors = kept
+	}
 	s.list = l
 }
 
@@ -153,21 +168,35 @@ type profileChanges struct {
 	Usable bool `json:"usable"`
 }
 
-// changesIn returns how file differs from l, nil when it does not.
-func (l *secretList) changesIn(file *secretList) *profileChanges {
-	if sameEntries(l.entries, file.entries) {
+// changesOnDisk checks the file every time, but avoids parsing and comparing
+// all its entries on every status poll when its bytes are unchanged.
+func (l *secretList) changesOnDisk() *profileChanges {
+	data, err := readProfileAt(l.path)
+	if err == nil && bytes.Equal(data, l.data) {
 		return nil
 	}
-	c := &profileChanges{Usable: file.err == nil}
-	for _, e := range file.entries {
-		if was, ok := entryNamed(l.entries, e.Name); !ok {
+	var entries []profileEntry
+	if err == nil {
+		entries, err = parseProfileFile(l.path, data)
+	}
+	c := &profileChanges{Usable: err == nil}
+	before := make(map[string]string, len(l.entries))
+	for _, e := range l.entries {
+		before[e.Name] = e.Ref
+	}
+	for _, e := range entries {
+		if was, ok := before[e.Name]; !ok {
 			c.Added = append(c.Added, e.Name)
-		} else if was.Ref != e.Ref {
+		} else if was != e.Ref {
 			c.Changed = append(c.Changed, e.Name)
 		}
+		delete(before, e.Name)
+	}
+	if len(before) == 0 && len(c.Added) == 0 && len(c.Changed) == 0 {
+		return nil // at most comments and order changed
 	}
 	for _, e := range l.entries {
-		if _, ok := entryNamed(file.entries, e.Name); !ok {
+		if _, ok := before[e.Name]; ok {
 			c.Removed = append(c.Removed, e.Name)
 		}
 	}
@@ -215,7 +244,7 @@ func (s *agentServer) profileChanged() (c *profileChanges, ok bool) {
 	if held == nil {
 		return nil, true
 	}
-	return held.changesIn(readSecretList(held.path)), true
+	return held.changesOnDisk(), true
 }
 
 // auditModeProfileChanged is the audit mode of a change the agent noticed.
@@ -486,7 +515,7 @@ func (s *agentServer) restoreProfile(req agentRequest) error {
 	if held.path != filepath.Clean(req.Profile) {
 		return errOtherProfile
 	}
-	if held.changesIn(readSecretList(held.path)) == nil {
+	if held.changesOnDisk() == nil {
 		return nil
 	}
 	data := held.data

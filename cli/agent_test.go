@@ -21,7 +21,7 @@ import (
 
 // newTestServer returns an agentServer plus a profile on disk with the given
 // entries. Audit output goes to a temp dir.
-func newTestServer(t *testing.T, entries ...string) *agentServer {
+func newTestServer(t testing.TB, entries ...string) *agentServer {
 	t.Helper()
 	t.Setenv("OPLOAD_AUDIT_LOG", t.TempDir())
 	path := filepath.Join(t.TempDir(), "profile.env")
@@ -30,6 +30,38 @@ func newTestServer(t *testing.T, entries ...string) *agentServer {
 		t.Fatal(err)
 	}
 	return newAgentServer(context.Background(), os.Stderr)
+}
+
+func TestAgentShutdownUnblocksUnreadReply(t *testing.T) {
+	srv := newTestServer(t, "A=op://W/a/f")
+	srv.logOut = io.Discard
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	srv.ctx = ctx
+	client, server := net.Pipe()
+	defer client.Close()
+	if err := client.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		srv.handleConn(server)
+	}()
+	if _, err := io.WriteString(client, "{\"op\":\"status\"}\n"); err != nil {
+		t.Fatal(err)
+	}
+	// A pipe has no buffer. Reading one byte leaves the write blocked.
+	var first [1]byte
+	if _, err := client.Read(first[:]); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Error("an unread reply held up shutdown")
+	}
 }
 
 // stubOpReads records `op read` invocations and serves canned values.

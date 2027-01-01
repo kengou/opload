@@ -3,32 +3,16 @@
 import OploadKit
 import SwiftUI
 
-/// Kept while the app runs: a run that is out stays the only one when the user
-/// leaves the screen and comes back, and the time of the last one stays.
-@MainActor
-private enum KeptDoctor {
-    private static var kept: DoctorModel?
-
-    static func model(monitor: AgentMonitor, router: ConsoleRouter) -> DoctorModel {
-        if let kept, kept.router === router { return kept }
-        let model = DoctorModel(monitor: monitor, router: router)
-        kept = model
-        return model
-    }
-}
-
 struct DoctorView: View {
-    @Environment(AgentMonitor.self) private var monitor
-    @Environment(ConsoleRouter.self) private var router
+    let model: DoctorModel
 
     var body: some View {
-        let model = KeptDoctor.model(monitor: monitor, router: router)
         ScrollView {
             DoctorContent(
                 screen: model.screen,
                 run: { Task { await model.run() } },
                 perform: { fix in Task { await model.perform(fix) } },
-                openSettings: { router.choose(.settings) })
+                openSettings: { model.router.choose(.settings) })
         }
     }
 }

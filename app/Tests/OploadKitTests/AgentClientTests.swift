@@ -413,9 +413,12 @@ func versionOneReplyIsIncompatible(_ line: String) async throws {
     #expect(error == .agent(code: AgentErrorCode(rawValue: ""), message: "no"))
 }
 
-@Test func notOkIsTheAgentsCodeAndMessage() async throws {
-    let server = try TestSocketServer(
-        replying: #"{"ok":false,"proto":2,"error":"sign in","error_code":"not_signed_in","warmed":0,"failed":1}"#)
+@Test(arguments: [
+    #"{"ok":false,"proto":2,"error":"sign in","error_code":"not_signed_in","warmed":0,"failed":1}"#,
+    #"{"ok":false,"proto":2,"error":"sign in","error_code":"not_signed_in"}"#,
+])
+func notOkIsTheAgentsCodeAndMessage(_ line: String) async throws {
+    let server = try TestSocketServer(replying: line)
     defer { server.stop() }
     let client = server.client()
 

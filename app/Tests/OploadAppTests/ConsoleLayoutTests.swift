@@ -25,13 +25,18 @@ func consoleFitsItsWindow(screen: ConsoleScreen, withBanner: Bool) async throws 
     let paths = Paths { throw AgentError.notRunning }
     let monitor = AgentMonitor(transport: NoAgent(), starter: NoAgent(), paths: paths)
     if withBanner { await monitor.load() }
+    // Else three of the screens only say that the log is being read.
+    monitor.setVisible(.console, true)
+    await monitor.poll()
+    #expect(monitor.hasFullAuditHistory)
     let router = ConsoleRouter()
     router.screen = screen
     let window = NSWindow(
         contentRect: .zero, styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
+    let models = ConsoleModels(monitor: monitor, router: router)
     window.contentViewController = NSHostingController(
-        rootView: ConsoleView().environment(monitor).environment(router).environment(LoadedPaths(paths: paths)))
+        rootView: ConsoleView(models: models).environment(monitor).environment(router).environment(LoadedPaths(paths: paths)))
     defer { window.contentViewController = nil }
     window.setContentSize(NSSize(width: 1100, height: 800))
     // The split view takes its columns' least height a moment after the first layout.

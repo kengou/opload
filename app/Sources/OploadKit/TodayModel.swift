@@ -74,8 +74,10 @@ public final class ConsoleRouter {
     }
 
     /// The audit log of the secret that was read last.
-    public func showLastRead(in snapshot: AuditSnapshot) {
-        guard let name = snapshot.lastRead?.name else { return }
+    public func showLastRead(in snapshot: AuditSnapshot, status: AgentStatus? = nil) {
+        let window = LoadWindow(status)
+        let last = snapshot.records.last { (window?.contains($0.date) ?? true) && $0.isRead }
+        guard let name = last?.name else { return }
         showAudit(of: name)
     }
 
@@ -374,9 +376,9 @@ public struct TodayModel: Equatable, Sendable {
 
         empty = entries.isEmpty ? Self.empty(state: state, status: status, route: route) : nil
 
-        if let window = StripModel(status: status, snapshot: snapshot, now: date) {
+        if let window = LoadWindow(status) {
             let length = window.end.timeIntervalSince(window.start)
-            let present = window.now
+            let present = window.fraction(date)
             now = present
             nowLabel = clock(date)
             axis = (0..<Self.tickCount).compactMap { index in

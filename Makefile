@@ -102,9 +102,12 @@ app-install: app
 	@echo "A running agent keeps the old binary until it is restarted: run 'opload agent stop'."
 
 # Swift tests of the menu bar app, the Go/Swift contract test among them.
+# The two test targets one after the other: Xcode 26 would run both in one process,
+# where drawing the screens holds the main actor longer than the other tests wait.
 app-test:
 	@if [ "$(UNAME)" = Darwin ] && command -v swift >/dev/null 2>&1; then \
-		swift test --package-path app; \
+		swift test --package-path app --filter '^OploadKitTests\.' && \
+		swift test --package-path app --filter '^OploadAppTests\.'; \
 	else \
 		echo "app-test: SKIPPED (needs macOS and a Swift toolchain)"; \
 	fi

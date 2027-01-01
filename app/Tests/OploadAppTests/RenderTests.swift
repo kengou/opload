@@ -432,7 +432,8 @@ func narrowTodayIsNotCut(width: Int) throws {
             .environment(\.colorScheme, .light))
     renderer.scale = 2
     let drawn = try recognizedText(try #require(renderer.cgImage))
-    #expect(drawn.count { $0.contains("14h 26m") } == 7, "\(drawn)")
+    // Only the end of "14h 26m": the recognition sometimes reads it as two texts.
+    #expect(drawn.count { $0.contains("26m") } == 7, "\(drawn)")
     for reads in ["23", "18", "16", "14"] {
         #expect(drawn.contains { $0.hasPrefix(reads) }, "\(reads) in \(drawn)")
     }

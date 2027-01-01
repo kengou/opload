@@ -4,12 +4,12 @@ go 1.27
 
 require (
 	github.com/1password/onepassword-sdk-go v0.5.0
-	github.com/charmbracelet/huh v1.0.0
-	github.com/mattn/go-isatty v0.0.21
-	github.com/mattn/go-runewidth v0.0.23
-	golang.org/x/sys v0.46.0
-	golang.org/x/term v0.44.0
-	golang.org/x/text v0.41.0
+	github.com/charmbracelet/huh v1.0.1
+	github.com/mattn/go-isatty v0.0.24
+	github.com/mattn/go-runewidth v0.0.34
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
+	golang.org/x/text v0.45.0
 )
 
 require (

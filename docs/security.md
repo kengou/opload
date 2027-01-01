@@ -60,7 +60,6 @@ list, without a question. That includes
 
 - a change made while no agent was running, or before you approved 1Password's prompt
 - a change that the app showed you and that you did not put back before a restart
-- a secret you added with `opload init` and then refused, because it is already in the file
 
 So look at the list before you approve a prompt you did not expect, and put back changes
 you did not make.

@@ -278,11 +278,15 @@ func unquoteValue(v string) string {
 // is the comment line (without the leading "# ") put above an added entry; a
 // replaced one keeps its own.
 type profileChange struct {
-	Name, Ref, PrevRef, Comment string
+	Name    string `json:"name"`
+	Ref     string `json:"ref"`
+	PrevRef string `json:"prev_ref,omitempty"`
+	Comment string `json:"comment,omitempty"`
 
-	Remove  bool   // uses only Name and PrevRef
-	Rename  bool   // uses only Name, PrevRef and NewName
-	NewName string // what Rename makes of Name
+	// Not for `init`, the only request that carries changes.
+	Remove  bool   `json:"-"` // uses only Name and PrevRef
+	Rename  bool   `json:"-"` // uses only Name, PrevRef and NewName
+	NewName string `json:"-"` // what Rename makes of Name
 }
 
 // mergeProfileEntries changes entries of the profile at path. It locks the

@@ -58,7 +58,9 @@ const (
 	agentOpRemove = "remove"
 	agentOpRename = "rename"
 	// The profile file was changed outside opload: take it over, or put it back.
-	agentOpUseProfile     = "use_profile"
+	agentOpUseProfile = "use_profile"
+	// Like agentOpUseProfile, with the entries that `opload init` adds to the file.
+	agentOpInit           = "init"
 	agentOpRestoreProfile = "restore_profile"
 	agentOpDoctor         = "doctor"
 )
@@ -83,6 +85,8 @@ type agentRequest struct {
 	Vault string `json:"vault,omitempty"`
 	Item  string `json:"item,omitempty"`
 	Field string `json:"field,omitempty"`
+	// Entries are what `init` writes, each with the reference the client saw.
+	Entries []profileChange `json:"entries,omitempty"`
 	// What the client says about itself. The audit log uses the numbers only when
 	// the kernel could not be asked, and never takes the name for an actor.
 	ClientPID   int    `json:"client_pid,omitempty"`
@@ -442,7 +446,7 @@ func (s *agentServer) dispatch(ctx context.Context, req agentRequest) agentRespo
 		return s.handleRemove(req)
 	case agentOpRename:
 		return s.handleRename(req)
-	case agentOpUseProfile:
+	case agentOpUseProfile, agentOpInit:
 		return s.handleUseProfile(ctx, req)
 	case agentOpRestoreProfile:
 		return s.handleRestoreProfile(req)

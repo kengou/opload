@@ -354,13 +354,17 @@ func shortened(text string, limit int) string {
 	return text
 }
 
-// handleUseProfile makes the changed file the agent's list. The user confirms it
-// when that brings in a secret; without one it is only names and removals.
+// handleUseProfile makes the changed file the agent's list, for `init` with the
+// entries of the request in it. The user confirms it when that brings in a secret;
+// without one it is only names and removals.
 func (s *agentServer) handleUseProfile(ctx context.Context, req agentRequest) agentResponse {
 	if problem := checkNamedProfile(req); problem != "" {
 		return s.refuseBadRequest(req, problem)
 	}
 	added, err := s.useProfile(ctx, req)
+	if req.Op == agentOpInit && errors.Is(err, errProfileConflict) {
+		err = &requestError{codeBadProfile, initConflictText(err)}
+	}
 	row := auditEntry{Mode: agentOpUseProfile}
 	for _, e := range added[:max(0, len(added)-1)] {
 		s.audit(req, agentOpUseProfile, e, nil, nil)
@@ -378,10 +382,20 @@ func (s *agentServer) useProfile(ctx context.Context, req agentRequest) (added [
 	if errors.Is(err, errOtherProfile) || held == nil {
 		return nil, err
 	}
+	adds := req.Op == agentOpInit
 	if s.heldList() == nil {
+		if adds { // another agent than the one that listed the items
+			return nil, errProfileConflict
+		}
 		return nil, nil // the file is the list
 	}
 	file := readSecretList(req.Profile)
+	before := file.entries
+	if adds {
+		if err := file.add(req.Entries); err != nil {
+			return nil, err
+		}
+	}
 	if file.err != nil {
 		return nil, file.err
 	}
@@ -401,9 +415,38 @@ func (s *agentServer) useProfile(ctx context.Context, req agentRequest) (added [
 	if s.heldList() != held {
 		return nil, errProfileConflict
 	}
+	if adds {
+		file.data, _, _, err = editProfileFile(file.path, func(current []profileEntry) ([]profileChange, error) {
+			if !sameEntries(current, before) {
+				return nil, errProfileConflict
+			}
+			// The wait for the file can have been long.
+			return req.Entries, s.withheld(ctx)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
 	s.setList(file)
 	s.forgetUnlisted(held, file)
 	return added, nil
+}
+
+// add puts changes into l as editProfileFile will write them, so that the user is
+// asked about exactly what the file will say.
+func (l *secretList) add(changes []profileChange) error {
+	if l.err != nil && !errors.Is(l.err, errNoProfile) && !errors.Is(l.err, errEmptyProfile) {
+		return l.err
+	}
+	if len(changes) == 0 {
+		return &requestError{codeBadRequest, "entries must have at least one entry"}
+	}
+	if err := checkProfileChanges(l.entries, changes); err != nil {
+		return err
+	}
+	content, _, _ := editProfile(string(l.data), changes)
+	l.entries, l.err = parseProfileFile(l.path, []byte(content))
+	return nil
 }
 
 // forgetUnlisted drops what the agent knows of the secrets of old that are not on

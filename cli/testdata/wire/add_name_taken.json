@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "the profile has an entry with this name for another secret; choose another name",
+  "error_code": "name_taken",
+  "warmed": 0,
+  "failed": 0
+}

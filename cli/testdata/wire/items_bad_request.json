@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "vault must be a vault ID: 1 to 64 ASCII letters and digits",
+  "error_code": "bad_request",
+  "warmed": 0,
+  "failed": 0
+}

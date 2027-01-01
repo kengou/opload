@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "the screen is locked; unlock it and try again",
+  "error_code": "locked",
+  "warmed": 0,
+  "failed": 0
+}

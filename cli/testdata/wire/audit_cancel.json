@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "ts": "2026-01-02T03:04:05Z",
+  "pid": 4343,
+  "ppid": 4300,
+  "pname": "Opload",
+  "user": "example",
+  "mode": "cancel",
+  "cancelled": true,
+  "actor": "claude",
+  "via": "release.sh",
+  "context": "in iTerm2",
+  "trace": "traced"
+}

@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "proto": 2,
+  "warmed": 0,
+  "failed": 0,
+  "vaults": [
+    {
+      "id": "vlt1",
+      "name": "Work"
+    },
+    {
+      "id": "vlt2",
+      "name": "Private"
+    }
+  ]
+}

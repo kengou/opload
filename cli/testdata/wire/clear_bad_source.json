@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "unknown clear source \"frobnicate\": use manual, screen_lock, session or sleep",
+  "error_code": "bad_request",
+  "warmed": 0,
+  "failed": 0
+}

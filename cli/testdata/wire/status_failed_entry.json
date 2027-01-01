@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "proto": 2,
+  "warmed": 0,
+  "failed": 0,
+  "status": {
+    "pid": 4242,
+    "started_at": "2026-01-02T03:04:05Z",
+    "profile": "/Users/example/.config/opload/profile.env",
+    "ttl_seconds": 86400,
+    "entries": [
+      {
+        "name": "DEPLOY_TOKEN",
+        "vault": "Work",
+        "title": "GitLab deploy token",
+        "cached_at": "2026-01-02T03:04:05Z",
+        "expires_at": "2026-01-03T03:04:05Z",
+        "fresh": true
+      },
+      {
+        "name": "JIRA_TOKEN",
+        "vault": "Work",
+        "fresh": false,
+        "last_error": "no such item",
+        "last_error_code": "op_failed",
+        "last_error_at": "2026-01-02T03:04:05Z"
+      },
+      {
+        "name": "MAIL_PASSWORD",
+        "vault": "Work",
+        "fresh": false,
+        "last_error": "the vault has no such item",
+        "last_error_code": "op_failed",
+        "last_error_at": "2026-01-02T03:04:05Z"
+      }
+    ],
+    "audit_dir": "/Users/example/.local/state/opload",
+    "op_account": "",
+    "prompt_open": false,
+    "clear_on": "off",
+    "lock_watch": "inactive",
+    "cached_values": 1
+  }
+}

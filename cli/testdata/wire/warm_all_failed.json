@@ -1,0 +1,18 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "loading failed for all 3 entries: the vault has no such item",
+  "error_code": "op_failed",
+  "warmed": 0,
+  "failed": 3,
+  "errors": {
+    "DEPLOY_TOKEN": "the vault has no such item",
+    "JIRA_TOKEN": "the vault has no such item",
+    "MAIL_PASSWORD": "the vault has no such item"
+  },
+  "error_codes": {
+    "DEPLOY_TOKEN": "op_failed",
+    "JIRA_TOKEN": "op_failed",
+    "MAIL_PASSWORD": "op_failed"
+  }
+}

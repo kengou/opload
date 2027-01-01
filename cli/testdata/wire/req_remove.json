@@ -1,0 +1,8 @@
+{
+  "op": "remove",
+  "name": "GITLAB_TOKEN",
+  "profile": "/Users/example/.config/opload/profile.env",
+  "client_pid": 4343,
+  "client_ppid": 4300,
+  "client_pname": "Opload"
+}

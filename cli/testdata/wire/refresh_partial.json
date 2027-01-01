@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "proto": 2,
+  "warmed": 1,
+  "failed": 2,
+  "errors": {
+    "JIRA_TOKEN": "no such item",
+    "MAIL_PASSWORD": "the vault has no such item"
+  },
+  "error_codes": {
+    "JIRA_TOKEN": "op_failed",
+    "MAIL_PASSWORD": "op_failed"
+  }
+}

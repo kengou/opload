@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "1Password did not approve; close any 1Password prompt that is still open, then try again",
+  "error_code": "not_signed_in",
+  "warmed": 0,
+  "failed": 0
+}

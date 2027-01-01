@@ -1,0 +1,63 @@
+{
+  "ok": true,
+  "proto": 2,
+  "warmed": 0,
+  "failed": 0,
+  "checks": [
+    {
+      "id": "app_library",
+      "status": "ok",
+      "detail": "installed (/Applications/1Password.app/Contents/Frameworks/libop_sdk_ipc_client.dylib)"
+    },
+    {
+      "id": "account",
+      "status": "ok",
+      "detail": "an account is set"
+    },
+    {
+      "id": "op_session",
+      "status": "ok",
+      "detail": "signed in"
+    },
+    {
+      "id": "entitlement",
+      "status": "ok",
+      "detail": "the binary may load 1Password's library"
+    },
+    {
+      "id": "settings",
+      "status": "ok",
+      "detail": "/Users/example/.config/opload/agent.env"
+    },
+    {
+      "id": "profile",
+      "status": "ok",
+      "detail": "/Users/example/.config/opload/profile.env (2 entries)"
+    },
+    {
+      "id": "runtime_dir",
+      "status": "ok",
+      "detail": "/Users/example/run/opload (0700)"
+    },
+    {
+      "id": "audit_dir",
+      "status": "ok",
+      "detail": "/Users/example/.local/state/opload (writable)"
+    },
+    {
+      "id": "audit_write",
+      "status": "ok",
+      "detail": "every audit entry since the agent started was written"
+    },
+    {
+      "id": "lock_watch",
+      "status": "ok",
+      "detail": "not in use: the agent is not set to forget secrets when the screen locks"
+    },
+    {
+      "id": "code_signing",
+      "status": "ok",
+      "detail": "stable identity (team EXAMPLE123)"
+    }
+  ]
+}

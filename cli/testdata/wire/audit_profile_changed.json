@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "ts": "2026-01-02T03:04:05Z",
+  "pid": 4242,
+  "ppid": 1,
+  "pname": "launchd",
+  "user": "example",
+  "mode": "profile_changed",
+  "change": "added JIRA_TOKEN; removed OLD_TOKEN; changed DEPLOY_TOKEN"
+}

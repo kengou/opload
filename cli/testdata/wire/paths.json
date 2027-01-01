@@ -1,0 +1,8 @@
+{
+  "runtime_dir": "/Users/example/run/opload",
+  "socket": "/Users/example/run/opload/agent.sock",
+  "agent_log": "/Users/example/run/opload/agent.log",
+  "profile": "/Users/example/.config/opload/profile.env",
+  "settings": "/Users/example/.config/opload/agent.env",
+  "audit_dir": "/Users/example/.local/state/opload"
+}

@@ -1,0 +1,8 @@
+{
+  "op": "items",
+  "profile": "/Users/example/.config/opload/profile.env",
+  "vault": "vlt1",
+  "client_pid": 4343,
+  "client_ppid": 4300,
+  "client_pname": "Opload"
+}

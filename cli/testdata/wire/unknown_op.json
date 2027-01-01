@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "unknown op \"frobnicate\"",
+  "error_code": "unknown_op",
+  "warmed": 0,
+  "failed": 0
+}

@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "proto": 2,
+  "error": "NOPE is not in the profile — run `opload init` or edit the profile",
+  "error_code": "unknown_name",
+  "warmed": 0,
+  "failed": 0
+}

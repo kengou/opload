@@ -1,0 +1,149 @@
+version: "2"
+run:
+  modules-download-mode: readonly
+  timeout: 3m0s # none by default in v2
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      # Group opload's own imports after third-party packages.
+      local-prefixes:
+        - opload
+  exclusions:
+    generated: lax
+    paths:
+      - ^bin/
+
+issues:
+  # '0' disables the following options
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+linters:
+  # Disable all pre-enabled linters and enable them explicitly so that a newer version does not introduce new linters unexpectedly.
+  default: none
+  enable:
+    - copyloopvar
+    - dupword
+    - durationcheck
+    - errcheck
+    - errname
+    - errorlint
+    - exptostd
+    - forbidigo
+    - gocheckcompilerdirectives
+    - goconst
+    - gocritic
+    - gosec
+    - govet
+    - ineffassign
+    - intrange
+    - iotamixing
+    - modernize
+    - nilerr
+    - nolintlint
+    - perfsprint
+    - predeclared
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+    - usestdlibvars
+    - usetesting
+    - whitespace
+  settings:
+    errcheck:
+      check-type-assertions: false
+      # Report about assignment of errors to blank identifier.
+      check-blank: true
+      exclude-functions:
+        - encoding/json.Marshal
+    forbidigo:
+      analyze-types: true # required for pkg:
+      forbid:
+        # ioutil package has been deprecated: https://github.com/golang/go/issues/42026
+        - pattern: ^ioutil\..*$
+    goconst:
+      min-occurrences: 5
+    gocritic:
+      enabled-checks:
+        - boolExprSimplify
+        - builtinShadow
+        - emptyStringTest
+        - evalOrder
+        - importShadow
+        - initClause
+        - methodExprCall
+        - paramTypeCombine
+        - preferFilepathJoin
+        - ptrToRefParam
+        - redundantSprint
+        - stringConcatSimplify
+        - timeExprSimplify
+        - truncateCmp
+        - typeAssertChain
+        - typeUnparen
+        - unnamedResult
+        - unnecessaryBlock
+        - unnecessaryDefer
+        - weakCond
+        - yodaStyleExpr
+    gosec:
+      excludes:
+        # created file permissions are restricted by umask if necessary
+        - G306
+        # G701-G706 are taint-analysis lints that produce false positives on
+        # this codebase: all "tainted" inputs are trusted config (env vars the
+        # user set, os.Executable(), int PIDs), not attacker-controlled data.
+        # (see https://github.com/securego/gosec/issues/1500)
+        - G701
+        - G702
+        - G703
+        - G704
+        - G705
+        - G706
+    govet:
+      disable:
+        - fieldalignment
+      enable-all: true
+    nolintlint:
+      require-specific: true
+    perfsprint:
+      # modernize generates nicer fix code
+      concat-loop: false
+    usestdlibvars:
+      time-weekday: true
+      time-month: true
+      time-layout: true
+      crypto-hash: true
+      constant-kind: true
+    usetesting:
+      os-temp-dir: true
+    whitespace:
+      # Enforce newlines (or comments) after multi-line function signatures.
+      multi-func: true
+  exclusions:
+    generated: lax
+    presets:
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      # It is idiomatic Go to reuse the name 'err' with ':=' for subsequent errors.
+      # Ref: https://go.dev/doc/effective_go#redeclaration
+      - path: (.+)\.go$
+        text: declaration of "err" shadows declaration at
+      - linters:
+          - goconst
+        path: (.+)_test\.go
+    paths:
+      - ^bin/
+
+output:
+  formats:
+    text:
+      # Do not print lines of code with issue.
+      print-issued-lines: false

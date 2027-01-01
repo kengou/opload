@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "proto": 2,
+  "warmed": 0,
+  "failed": 0,
+  "items": [
+    {
+      "id": "itm1",
+      "title": "GitLab deploy token",
+      "category": "API_CREDENTIAL",
+      "in_profile": true
+    },
+    {
+      "id": "itm2",
+      "title": "Jira",
+      "category": "LOGIN",
+      "in_profile": false
+    }
+  ]
+}

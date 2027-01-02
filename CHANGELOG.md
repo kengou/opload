@@ -4,6 +4,12 @@ The top version here is the version of the app. Its text goes on the release pag
 the update window.
 Keep each point on one line: GitHub shows line breaks.
 
+## 1.0.1
+
+A small security fix.
+
+- The `opload` command stops reading when the agent's answer is larger than 16 MB, so a faulty agent can't fill your Mac's memory
+
 ## 1.0.0
 
 The first release.

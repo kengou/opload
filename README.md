@@ -39,22 +39,15 @@ scripts and AI coding agents, and shows you who read them.
 
 ## Install
 
-There is no download yet, so you build the app yourself. You need:
-
-- macOS 26 or later
-- the [1Password app](https://1password.com/downloads/mac/) in Applications
-- Xcode and Go 1.27 or later
+You need macOS 26 or later and the
+[1Password app](https://1password.com/downloads/mac/) in Applications.
 
 1. In 1Password, switch on **Settings > Developer > Integrate with 1Password SDKs**.
    Some versions call it "Integrate with other apps".
 
-2. Build and install:
-
-   ```bash
-   git clone https://github.com/kengou/opload.git
-   cd opload
-   make app-install
-   ```
+2. Download the zip file of the [newest version](https://github.com/kengou/opload/releases/latest),
+   open it and move Opload to Applications. It is signed and notarized, and
+   **About Opload** checks for updates.
 
 3. Open Opload and choose **Secrets > Add from 1Password**. Enter your account, which
    is the name at the top of 1Password's sidebar, then pick a secret and give it a
@@ -68,8 +61,7 @@ There is no download yet, so you build the app yourself. You need:
    export PATH="$HOME/.local/bin:$PATH"; eval "$(opload env)"
    ```
 
-If 1Password asks again after every build, sign the app with
-[your own certificate](docs/development.md#signing).
+To build it yourself, see [Development](docs/development.md).
 
 ## Use it
 

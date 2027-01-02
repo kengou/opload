@@ -180,7 +180,7 @@ func fetchAllExports(op string, stderr io.Writer) (exports []exportPair, failed 
 	if slices.ContainsFunc(slices.Collect(maps.Keys(resp.Values)), isNone) || slices.ContainsFunc(slices.Collect(maps.Keys(resp.Errors)), isNone) {
 		return nil, nil, errors.New("the agent answered with a name that no variable can have, so nothing was exported")
 	}
-	names := make([]string, 0, len(resp.Values)+len(resp.Errors))
+	var names []string
 	for _, e := range entries {
 		_, resolved := resp.Values[e.Name]
 		if _, bad := resp.Errors[e.Name]; resolved || bad {

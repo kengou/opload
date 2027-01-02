@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -247,6 +248,10 @@ func agentCall(req agentRequest, spawn bool) (*agentResponse, error) {
 	return resp, nil
 }
 
+// maxReplySize is the most the client reads of a reply, without its newline. The
+// app has the same limit (maxReplyBytes in AgentClient.swift).
+const maxReplySize = 16 << 20
+
 // exchange sends req on conn and reads the reply, whether or not it is a
 // failure, within wait.
 func exchange(conn net.Conn, req agentRequest, wait time.Duration) (*agentResponse, error) {
@@ -259,9 +264,12 @@ func exchange(conn net.Conn, req agentRequest, wait time.Duration) (*agentRespon
 	if _, err := conn.Write(data); err != nil {
 		return nil, fmt.Errorf("send to agent: %w", err)
 	}
-	line, err := bufio.NewReader(conn).ReadBytes('\n')
+	line, err := bufio.NewReader(io.LimitReader(conn, maxReplySize+1)).ReadBytes('\n')
 	if err != nil && len(line) == 0 {
 		return nil, fmt.Errorf("read agent response: %w", err)
+	}
+	if len(bytes.TrimSuffix(line, []byte("\n"))) > maxReplySize {
+		return nil, fmt.Errorf("the agent's answer is larger than %d MB", maxReplySize>>20)
 	}
 	var resp agentResponse
 	if err := json.Unmarshal(line, &resp); err != nil {

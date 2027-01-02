@@ -15,7 +15,8 @@ make app           # build, sign and check Opload.app in this folder
 make app-install   # the same, then copy it to /Applications
 ```
 
-After installing, run `opload agent stop`, or the old agent keeps running.
+After installing, run `opload agent stop`, or the old agent keeps running. The app does it
+itself only when the version changed.
 
 ## Signing
 

@@ -12,6 +12,7 @@ while IFS= read -r file; do
   docs/development.md) jobs="command" ;; # a test reads it
   README.md | docs/* | SECURITY.md | renovate.json | .github/workflows/scorecard.yml) jobs="" ;;
   LICENSE) jobs="bundle" ;;
+  CHANGELOG.md) jobs="app bundle" ;; # a test of the app reads it
   Makefile | .github/workflows/ci.yml) jobs="command app bundle" ;;
   .github/workflows/codeql.yml) jobs="go swift" ;;
   cli/testdata/wire/*) jobs="command app bundle go" ;; # the contract with the app

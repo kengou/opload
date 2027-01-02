@@ -33,6 +33,28 @@ echo 'CODESIGN_IDENTITY ?= <SHA-1>' > local.mk
 To publish a build, log in to Apple's notary service once with
 `xcrun notarytool store-credentials opload-notary`, then run `make app-notarize`.
 
+## Releases
+
+The top heading of [CHANGELOG.md](../CHANGELOG.md) is the version of the app. For a new one:
+
+1. Add a heading such as `## 1.1.0` with what is new, and merge it to `main`.
+2. On `main`, run `make release`. It builds and notarizes the app on your Mac and uploads it
+   as a draft. This needs the certificate, Apple's notary login, the update key and `gh`.
+3. Check the draft on GitHub and publish it. That also creates the tag `v1.1.0`, and the
+   installed apps offer the update from then on.
+
+[Sparkle](https://sparkle-project.org) installs the updates. The apps accept only what is
+signed with the update key, whose private half is in your keychain. It is made once, after a
+first `make app`:
+
+```bash
+app/.build/artifacts/sparkle/Sparkle/bin/generate_keys --account opload
+```
+
+The public half belongs in `app/Info.plist` as `SUPublicEDKey`. Keep a copy of the private
+one (`generate_keys --account opload -x <file>`): without it, everyone has to download the
+next version by hand. A fork needs its own key and its own `SUFeedURL`.
+
 ## Only the command
 
 The command also works without the app. It needs cgo, so Xcode's command line tools:

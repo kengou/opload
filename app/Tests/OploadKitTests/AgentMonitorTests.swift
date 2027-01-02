@@ -1520,6 +1520,36 @@ private func expectStopped(_ rig: Rig) {
     expectStopped(rig)
 }
 
+// The app was replaced: once for each version, and not where no version is known.
+@Test(
+    arguments: [("1.0.0", "1.1.0", 1), ("1.1.0", "1.1.0", 0), (nil, "1.1.0", 1), ("1.0.0", nil, 0)]
+        as [(String?, String?, Int)]) @MainActor
+func anotherVersionStopsTheAgent(last: String?, version: String?, stops: Int) async throws {
+    let rig = await running()
+    let name = "opload-tests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    defaults.set(last, forKey: AgentMonitor.versionKey)
+
+    await rig.monitor.stopAgentOfOtherVersion(than: version, defaults: defaults)
+    await rig.monitor.stopAgentOfOtherVersion(than: version, defaults: defaults)
+
+    #expect(rig.agent.count("stop") == stops)
+    #expect(rig.starter.calls.isEmpty)
+    #expect(defaults.string(forKey: AgentMonitor.versionKey) == version ?? last)
+}
+
+@Test @MainActor func anAgentThatDoesNotStopIsTriedAgain() async throws {
+    let rig = await running()
+    let name = "opload-tests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    rig.agent.script("stop", .failure(AgentError.timeout))
+
+    await rig.monitor.stopAgentOfOtherVersion(than: "1.1.0", defaults: defaults)
+    #expect(defaults.string(forKey: AgentMonitor.versionKey) == nil)
+}
+
 // The stop cuts the load's connection, before or after the stop is answered.
 @Test(arguments: [true, false]) @MainActor
 func stopAgentDuringALoadShowsNoError(stopAnsweredFirst: Bool) async {

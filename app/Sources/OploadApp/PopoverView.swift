@@ -59,6 +59,7 @@ enum Quit {
 struct PopoverView: View {
     let monitor: AgentMonitor
     let router: ConsoleRouter
+    let updates: Updates
 
     @Environment(\.openWindow) private var openWindow
 
@@ -66,8 +67,9 @@ struct PopoverView: View {
         // The times move on while nothing else changes.
         TimelineView(.periodic(from: .now, by: 10)) { timeline in
             PopoverContent(
-                model: PopoverModel(monitor: monitor, now: timeline.date), perform: perform,
-                openConsole: openConsole, openLastRead: openLastRead, openSettings: { open(.settings) },
+                model: PopoverModel(monitor: monitor, now: timeline.date), update: updates.found, showUpdate: updates.check,
+                perform: perform,
+                openConsole: openConsole, openLastRead: openLastRead, openSettings: { open(.settings) }, openAbout: openAbout,
                 showSecrets: { open(.secrets) }, quit: Quit.now, forgetAndQuit: forgetAndQuit)
         }
         .onAppear { monitor.setVisible(.popover, true) }
@@ -76,6 +78,11 @@ struct PopoverView: View {
 
     func openConsole() {
         openWindow(id: "console")
+        NSApp.activate()
+    }
+
+    func openAbout() {
+        openWindow(id: "about")
         NSApp.activate()
     }
 
@@ -126,10 +133,14 @@ struct PopoverView: View {
 /// What a `PopoverModel` looks like. It knows no monitor and no clock.
 struct PopoverContent: View {
     let model: PopoverModel
+    /// The version of an update that was found.
+    var update: String?
+    var showUpdate: () -> Void = {}
     var perform: (PopoverModel.Action) -> Void = { _ in }
     var openConsole: () -> Void = {}
     var openLastRead: () -> Void = {}
     var openSettings: () -> Void = {}
+    var openAbout: () -> Void = {}
     var showSecrets: () -> Void = {}
     var quit: () -> Void = {}
     var forgetAndQuit: () -> Void = {}
@@ -203,6 +214,15 @@ struct PopoverContent: View {
             if let button = model.errorButton {
                 textButton(button)
             }
+            if let update {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(verbatim: "Opload \(update) is available.")
+                    Spacer()
+                    Button("Show", action: showUpdate)
+                        .help("See what is new and install it")
+                }
+                .font(.system(size: 13))
+            }
         }
         .padding(18)
         .frame(width: 340, alignment: .leading)
@@ -226,6 +246,7 @@ struct PopoverContent: View {
                 }
                 Menu {
                     Button(PopoverModel.QuitMenu.settingsTitle, action: openSettings)
+                    Button(PopoverModel.QuitMenu.aboutTitle, action: openAbout)
                     Divider()
                     quitItem
                     if model.menu.offersForget {

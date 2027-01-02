@@ -105,6 +105,18 @@ Only a build signed with [your own certificate](development.md#signing) gets mac
 hardened runtime, which makes it harder for another program to get into the agent's
 process. The default build does not have it.
 
+## Updates
+
+[Sparkle](https://sparkle-project.org) updates the app. It is the only library from others in
+the menu bar app, and the only part of it that goes online: it asks GitHub for a newer version
+when you click, and daily if you agreed to that.
+
+- Nothing is installed without your click.
+- The list of versions, its texts and the download must be signed with a key that is only on
+  the developer's Mac. Someone who takes over the GitHub account cannot send you an update.
+- Sparkle's installer packages, partial updates and helper services are switched off or left
+  out.
+
 ## Not supported
 
 - **Service accounts:** 1Password's SDK signs them in with code it compiles in memory.

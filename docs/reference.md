@@ -217,8 +217,11 @@ ran, and `trace` how far the chain of parents could be followed:
 - **Notify when a secret is read** is off at first. It shows a notification with the
   program and the names of the secrets, shortened when there are many. It works only while
   the app is running, and a program running as you can prevent it.
-- **Update:** run `git pull` and `make app-install`, then `opload agent stop`. The
-  running agent is still the old version until then.
+- **About Opload** shows the version and what is new, and checks for updates, daily if you
+  like. If you build the app yourself, run `git pull` and `make app-install`.
+- After an update, the app stops the agent, which is still the old version. The next request
+  starts the new one, and 1Password asks once more. Without the app, run
+  `opload agent stop`.
 
 ## Starting the agent from a program
 

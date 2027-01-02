@@ -6,6 +6,8 @@ LDFLAGS := -s -w
 GO_BUILD = CGO_ENABLED=1 go -C cli build -trimpath -ldflags "$(LDFLAGS)"
 FUZZTIME ?= 20s
 UNAME ?= $(shell uname)
+# The version of the app: the top one in the changelog.
+VERSION = $(shell sed -n 's/^\#\# \([0-9][0-9.]*\)$$/\1/p' CHANGELOG.md | head -n 1)
 # Stable code-signing identifier. Keeping this constant across rebuilds gives the
 # binary a stable identity; observed with `op`: with it, 1Password did not ask
 # for a fresh approval after a rebuild.
@@ -36,7 +38,7 @@ SDK_SIGN_FLAGS := --entitlements cli/library-validation.entitlements --library-c
 #     --apple-id <apple-id-email> --team-id <team-id> --password <app-specific-password>
 NOTARY_PROFILE ?= opload-notary
 
-.PHONY: build sign notarize test app app-notarize app-install app-test fuzz vet lint vuln check clean install all
+.PHONY: build sign notarize test app app-notarize app-install release app-test fuzz vet lint vuln check clean install all
 
 all: check build
 
@@ -71,24 +73,38 @@ test:
 
 # app: assemble Opload.app here from scratch and sign it inside out: the
 # embedded binary first under the command's identifier (so it has the same
-# designated requirement as the installed command), then the bundle, whose
-# identifier comes from Info.plist. Never `codesign --deep` for signing.
+# designated requirement as the installed command), then Sparkle, which updates the
+# app, then the bundle, whose identifier comes from Info.plist. Sparkle comes without
+# its XPC services: only a sandboxed app needs them. Autoupdate is named here because an
+# ad-hoc signature would add a number to its name. Never `codesign --deep` for signing.
 # The paths that are removed are written out: an empty variable must not widen a
 # removal.
 app:
 	rm -rf Opload.app
-	mkdir -p Opload.app/Contents/MacOS Opload.app/Contents/Helpers Opload.app/Contents/Resources
+	mkdir -p Opload.app/Contents/MacOS Opload.app/Contents/Helpers Opload.app/Contents/Resources \
+		Opload.app/Contents/Frameworks
 	cp app/Info.plist Opload.app/Contents/Info.plist
+	plutil -insert CFBundleShortVersionString -string "$(VERSION)" Opload.app/Contents/Info.plist
+	plutil -insert CFBundleVersion -string "$(VERSION)" Opload.app/Contents/Info.plist
 	cp app/icon/Opload.icns Opload.app/Contents/Resources/Opload.icns
-	cp LICENSE Opload.app/Contents/Resources/LICENSE
+	cp LICENSE CHANGELOG.md Opload.app/Contents/Resources/
 	app/licenses.sh >Opload.app/Contents/Resources/ThirdPartyLicenses.txt
 	xcrun actool app/Assets.xcassets --compile Opload.app/Contents/Resources --platform macosx \
 		--minimum-deployment-target 26.0 --warnings --errors --output-format human-readable-text
 	$(GO_BUILD) -o ../Opload.app/Contents/Helpers/$(BIN) .
 	swift build -c release --package-path app
 	bin="$$(swift build -c release --package-path app --show-bin-path)" && \
-		cp "$$bin/OploadApp" Opload.app/Contents/MacOS/OploadApp
+		cp "$$bin/OploadApp" Opload.app/Contents/MacOS/OploadApp && \
+		ditto "$$bin/Sparkle.framework" Opload.app/Contents/Frameworks/Sparkle.framework
+	rm -rf Opload.app/Contents/Frameworks/Sparkle.framework/XPCServices \
+		Opload.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices
 	codesign -f -s "$(CODESIGN_IDENTITY)" --identifier $(CODESIGN_ID) $(CODESIGN_FLAGS) $(SDK_SIGN_FLAGS) Opload.app/Contents/Helpers/$(BIN)
+	codesign -f -s "$(CODESIGN_IDENTITY)" --identifier Autoupdate $(CODESIGN_FLAGS) \
+		Opload.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate
+	for code in Versions/B/Updater.app .; do \
+		codesign -f -s "$(CODESIGN_IDENTITY)" $(CODESIGN_FLAGS) \
+			Opload.app/Contents/Frameworks/Sparkle.framework/$$code || exit 1; \
+	done
 	codesign -f -s "$(CODESIGN_IDENTITY)" $(CODESIGN_FLAGS) Opload.app
 	app/verify-bundle.sh Opload.app
 
@@ -115,6 +131,10 @@ app-install: $(if $(NOTARIZE),app-notarize,app)
 	ditto Opload.app /Applications/Opload.app
 	@echo "installed /Applications/Opload.app"
 	@echo "A running agent keeps the old binary until it is restarted: run 'opload agent stop'."
+
+# release: a draft release on GitHub with the notarized app. See app/release.sh.
+release:
+	app/release.sh
 
 # Swift tests of the menu bar app, the Go/Swift contract test among them.
 # The two test targets one after the other: Xcode 26 would run both in one process,

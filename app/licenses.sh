@@ -1,7 +1,7 @@
 #!/bin/bash
-# licenses.sh: print the licenses of everything that is linked into the command:
-# Go itself and each module, with its notice. They have to come with the app. Fails
-# when one has none. (The app links only what macOS has.)
+# licenses.sh: print the licenses of everything that is linked into the command, which
+# is Go itself and each module with its notice, and of Sparkle, which the app contains.
+# They have to come with the app. Fails when one has none.
 set -euo pipefail
 shopt -s nullglob nocaseglob
 unset CDPATH
@@ -23,7 +23,7 @@ show() { # name file...
 	done
 }
 
-printf 'The command opload contains the following software.\n\n\n'
+printf 'Opload contains the following software.\n\n\n'
 
 goroot=$(go env GOROOT)
 license=$goroot/LICENSE
@@ -37,3 +37,7 @@ while IFS=$'\t' read -r name dir; do
 	[ ${#licenses[@]} -gt 0 ] || fail "$name has no license file"
 	show "$name" "${licenses[@]}" "$dir"/notice*
 done <<<"$modules"
+
+swift package --package-path ../app resolve >&2
+version=$(plutil -extract pins.0.state.version raw -o - ../app/Package.resolved)
+show "Sparkle $version" ../app/.build/checkouts/Sparkle/LICENSE

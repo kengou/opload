@@ -56,6 +56,31 @@ private func drawn(_ view: some View, named name: String) throws -> String {
 }
 
 @MainActor
+@Test func anUpdateIsDrawn() throws {
+    let content = PopoverContent(model: popover(twoExpiries), update: "1.1.0")
+    let text = try drawn(content, named: "popover-update")
+    #expect(text.contains("Opload 1.1.0 is available"), "\(text)")
+    #expect(text.contains("Show"), "\(text)")
+}
+
+// The renderer draws no scroll view and no link, so the changelog comes on its own.
+@MainActor
+@Test func theAboutWindowIsDrawn() throws {
+    let changelog = Changelog(
+        "## 1.1.0\n\n- A **new** window\n- Updates with one click\n\n## 1.0.0\n\nThe first release.")
+    let content = AboutContent(version: "1.1.0", changelog: changelog, canCheck: true, checksDaily: true)
+    let window = try drawn(content, named: "about")
+    for expected in ["Version 1.1.0", "Check for updates", "Check daily", "What's new"] {
+        #expect(window.contains(expected), "\(expected) in \(window)")
+    }
+
+    let text = try drawn(ChangelogText(changelog: changelog).padding(14).frame(width: 400), named: "about-changelog")
+    for expected in ["1.1.0", "A new window", "Updates with one click", "1.0.0", "The first release."] {
+        #expect(text.contains(expected), "\(expected) in \(text)")
+    }
+}
+
+@MainActor
 @Test func theNextExpiryAndTheLastOneAreDrawn() throws {
     let text = try drawn(PopoverContent(model: popover(twoExpiries)), named: "review2-two-expiries")
     #expect(text.contains("Next one forgets in 5m"), "\(text)")

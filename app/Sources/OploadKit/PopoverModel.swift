@@ -59,6 +59,7 @@ public struct PopoverModel: Equatable, Sendable {
     /// The `…` menu. `Settings…` and `Quit Opload` are always in it.
     public struct QuitMenu: Equatable, Sendable {
         public static let settingsTitle = "Settings…"
+        public static let aboutTitle = "About Opload"
         public static let quitTitle = "Quit Opload"
         public static let forgetTitle = "Quit and forget secrets"
         public static let forgetNote = "Also stops the agent"

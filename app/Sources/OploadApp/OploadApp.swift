@@ -43,6 +43,7 @@ private final class AppServices {
     let notifications: ReadNotifications
     /// Reads the settings file for the monitor, also while no Settings screen is up.
     let settings: SettingsModel
+    let updates = Updates()
     private let events: SystemEvents
     private let sheets = Quit.allowWhileSheetsAreUp()
     private let activation: any NSObjectProtocol
@@ -68,6 +69,9 @@ private final class AppServices {
             Task { @MainActor in await notifications.refreshPermission() }
         }
         monitor.start()
+        updates.start()
+        let monitor = monitor
+        Task { await monitor.stopAgentOfOtherVersion(than: AboutInfo.version, defaults: .standard) }
     }
 }
 
@@ -79,7 +83,7 @@ struct OploadApp: App {
     var body: some Scene {
         // First, so that it is the scene the app starts with.
         MenuBarExtra {
-            PopoverView(monitor: monitor, router: services.router)
+            PopoverView(monitor: monitor, router: services.router, updates: services.updates)
         } label: {
             MenuBarIcon(monitor: monitor, router: services.router, settings: services.settings)
         }
@@ -95,6 +99,13 @@ struct OploadApp: App {
                 .task { await services.paths.load() }
         }
         .defaultSize(width: 1100, height: 800)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+
+        Window(PopoverModel.QuitMenu.aboutTitle, id: "about") {
+            AboutView(updates: services.updates)
+        }
+        .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
     }

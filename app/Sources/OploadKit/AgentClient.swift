@@ -114,10 +114,16 @@ public struct AgentClient: AgentTransport {
         return try decode(reply, to: request)
     }
 
-    /// The version and `ok` are read before the rest: an old agent's reply does
-    /// not decode as `AgentReply`.
+    /// Decode the usual successful reply in one pass. Older agents, failures
+    /// and stop acknowledgements can send just the envelope.
     private func decode(_ data: Data, to request: AgentRequest) throws -> AgentReply {
-        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data) else {
+        let decoder = JSONDecoder()
+        if request != .stop, let reply = try? decoder.decode(AgentReply.self, from: data),
+            reply.ok, reply.proto ?? 0 >= Self.protocolVersion
+        {
+            return reply
+        }
+        guard let envelope = try? decoder.decode(Envelope.self, from: data) else {
             throw AgentError.badReply
         }
         let ok = envelope.ok ?? false
@@ -129,13 +135,8 @@ public struct AgentClient: AgentTransport {
             throw AgentError.agent(
                 code: envelope.errorCode ?? AgentErrorCode(rawValue: ""), message: envelope.error ?? "")
         }
-        if request == .stop {
-            return AgentReply(ok: true, proto: envelope.proto, warmed: 0, failed: 0)
-        }
-        guard let reply = try? JSONDecoder().decode(AgentReply.self, from: data) else {
-            throw AgentError.badReply
-        }
-        return reply
+        guard request == .stop else { throw AgentError.badReply }
+        return AgentReply(ok: true, proto: envelope.proto, warmed: 0, failed: 0)
     }
 }
 

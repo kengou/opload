@@ -12,6 +12,23 @@ import (
 	"time"
 )
 
+// Menu bar status requests after the first approval, with an unchanged file.
+func BenchmarkStatusHeldProfile(b *testing.B) {
+	entries := make([]string, 50)
+	for i := range entries {
+		entries[i] = fmt.Sprintf("# Token %d  [login]\nTOKEN_%d=op://W/item%d/f", i, i, i)
+	}
+	srv := newTestServer(b, entries...)
+	srv.holdList(os.Getenv("OPLOAD_PROFILE"))
+	b.ReportAllocs()
+	for b.Loop() {
+		resp := srv.handle(agentRequest{Op: agentOpStatus})
+		if !resp.OK || len(resp.Status.Entries) != len(entries) {
+			b.Fatal("bad status")
+		}
+	}
+}
+
 // statusOf returns the status srv sends, decoded without the Go client types.
 func statusOf(t *testing.T, srv *agentServer) map[string]any {
 	t.Helper()

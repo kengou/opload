@@ -400,7 +400,8 @@ func theStateShowsWithoutScrolling(width: Int) throws {
     let paths = Paths { throw AgentError.notRunning }
     let monitor = AgentMonitor(transport: NoAgent(), starter: Refusing(), paths: paths)
     try snapshot(
-        SecretsView().environment(monitor).environment(router).frame(width: 700, height: 300),
+        SecretsView(edit: EntryEdit(monitor: monitor)).environment(monitor).environment(router)
+            .frame(width: 700, height: 300),
         named: "secrets-view", scrolls: true)
     #expect(!router.wantsAddSheet)
 }
@@ -579,20 +580,22 @@ func theEntrySheetFitsAndDrawsTheWholeError(width: Int, sentences: Int) throws {
 @MainActor
 @Test func theScreensNoticeIsStillThereWhenItIsShownAgain() async throws {
     let monitor = AgentMonitor(transport: NoAgent(), starter: Refusing(), paths: Paths { throw AgentError.notRunning })
-    let edit = KeptEdit.model(monitor: monitor)
+    let router = ConsoleRouter()
+    let models = ConsoleModels(monitor: monitor, router: router)
+    let edit = models.edit
     let row = try #require(secrets(status([entry("JIRA_PAT", "Jira PAT")])).model.rows.first)
     edit.askToRemove(row)
     await edit.confirmRemoval()
 
     let images = try snapshot(
-        SecretsView().environment(monitor).environment(ConsoleRouter()).frame(width: 700, height: 400),
+        SecretsView(edit: models.edit).environment(monitor).environment(router).frame(width: 700, height: 400),
         named: "secrets-kept-notice", scrolls: true)
     let drawn = try recognizedText(try #require(images[.light]?.cgImage))
     #expect(drawn.contains { $0.contains("The agent is not running.") }, "\(drawn)")
-    #expect(KeptEdit.model(monitor: monitor) === edit)
+    #expect(models.edit === edit)
 
     let other = AgentMonitor(transport: NoAgent(), starter: Refusing(), paths: Paths { throw AgentError.notRunning })
-    #expect(KeptEdit.model(monitor: other) !== edit)
+    #expect(ConsoleModels(monitor: other, router: ConsoleRouter()).edit !== edit)
 }
 
 /// With no agent the screen offers both ways on, and both are drawn.

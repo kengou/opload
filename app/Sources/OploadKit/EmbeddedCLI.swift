@@ -48,7 +48,7 @@ public struct EmbeddedCLI: Sendable {
         bundle: Bundle = .main, timeout: Duration = .seconds(10), startTimeout: Duration = .seconds(60),
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) {
-        self.environment = environment
+        self.environment = Self.helperEnvironment(from: environment)
         self.timeout = timeout
         self.startTimeout = startTimeout
         executable = bundle.bundleURL.appending(path: "Contents/Helpers/opload", directoryHint: .notDirectory)
@@ -136,10 +136,11 @@ public struct EmbeddedCLI: Sendable {
         else { throw EmbeddedCLIError.missingBinary(path: path) }
 
         do {
-            return try runCommand(
-                executable, arguments, environment: Self.helperEnvironment(from: environment), within: limit)
+            return try runCommand(executable, arguments, environment: environment, within: limit)
         } catch .timedOut {
             throw EmbeddedCLIError.timedOut(command: command)
+        } catch .tooMuchOutput {
+            throw EmbeddedCLIError.badOutput(stderr: "")
         } catch {
             throw EmbeddedCLIError.missingBinary(path: path)
         }

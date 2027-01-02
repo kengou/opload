@@ -51,7 +51,7 @@ public struct LoginShell: Sendable {
         self.home = home
         self.options = options
         self.limit = limit
-        self.environment = environment
+        self.environment = EmbeddedCLI.helperEnvironment(from: environment)
     }
 
     /// Not `SHELL`: an app opened from a terminal has that shell's.
@@ -103,7 +103,7 @@ public struct LoginShell: Sendable {
         """
 
     private func findNow(command: URL, app: PathsInfo) -> Finding {
-        var variables = EmbeddedCLI.helperEnvironment(from: environment)
+        var variables = environment
         variables["SHELL"] = path
         variables["TERM"] = "dumb"
         variables[Self.commandVariable] = command.path(percentEncoded: false)
@@ -113,7 +113,11 @@ public struct LoginShell: Sendable {
                 URL(filePath: path), options + ["-c", Self.script], environment: variables, within: limit,
                 endsWithExit: true)
         } catch {
-            return error == .timedOut ? .timedOut : .notStarted
+            switch error {
+            case .timedOut: return .timedOut
+            case .tooMuchOutput: return .ended
+            case .notStarted: return .notStarted
+            }
         }
         return Self.finding(in: String(decoding: output.stdout, as: UTF8.self), app: app)
     }

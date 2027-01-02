@@ -177,9 +177,11 @@ func agentEnv(env []string) []string {
 // dead agent is started transparently — callers doing secret work want that;
 // status/stop callers don't.
 func agentCall(req agentRequest, spawn bool) (*agentResponse, error) {
-	req.ClientPID = os.Getpid()
-	req.ClientPPID = os.Getppid()
-	req.ClientPName = cachedParentProcessName()
+	if req.needsCaller() {
+		req.ClientPID = os.Getpid()
+		req.ClientPPID = os.Getppid()
+		req.ClientPName = cachedParentProcessName()
+	}
 
 	switch req.Op {
 	case agentOpGet, agentOpWarm, agentOpExport, agentOpStatus, agentOpRefresh, agentOpVaults, agentOpItems, agentOpFields, agentOpDoctor,

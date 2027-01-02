@@ -96,6 +96,12 @@ type agentRequest struct {
 	caller callerInfo // from the kernel, never from the request; see handleConn
 }
 
+// Neither a status poll nor a stop writes an audit row or starts a fetch.
+// Skip both the client's ps invocation and the agent's process-tree walk.
+func (req *agentRequest) needsCaller() bool {
+	return req.Op != agentOpStatus && req.Op != agentOpStop
+}
+
 type agentResponse struct {
 	OK        bool              `json:"ok"`
 	Proto     int               `json:"proto"` // set by reply, 0 from a version-1 agent
@@ -328,11 +334,15 @@ func (s *agentServer) handleConn(conn net.Conn) (stop bool) {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(5 * time.Minute)) //nolint:errcheck // best-effort guard against wedged clients
 
-	// A client that connects but never sends must not hold up shutdown.
-	stopWatch := context.AfterFunc(s.ctx, func() { conn.Close() })
+	// A client that never sends or stops reading must not hold up shutdown.
+	// Give in-flight requests a short chance to send their cancellation reply.
+	stopWatch := context.AfterFunc(s.ctx, func() {
+		conn.SetDeadline(time.Now().Add(250 * time.Millisecond)) //nolint:errcheck // connection may already be closed
+	})
+	defer stopWatch()
 	var req agentRequest
 	line, err := bufio.NewReader(io.LimitReader(conn, 64*1024)).ReadBytes('\n')
-	if !stopWatch() || (err != nil && len(line) == 0) || s.stopping.Load() {
+	if s.ctx.Err() != nil || (err != nil && len(line) == 0) || s.stopping.Load() {
 		return false
 	}
 	if err := json.Unmarshal(line, &req); err != nil {
@@ -343,7 +353,9 @@ func (s *agentServer) handleConn(conn net.Conn) (stop bool) {
 	ctx, answered := s.accept(req)
 	// Before the reply: the client still waits for it, so its process exists. No
 	// lock is held, because a trace can take seconds.
-	req.caller = tracePeerFn(conn)
+	if req.needsCaller() {
+		req.caller = tracePeerFn(conn)
+	}
 	resp := s.answer(ctx, req)
 	resp.answered = answered
 	stop = req.Op == agentOpStop && resp.OK

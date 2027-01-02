@@ -3,23 +3,8 @@
 import OploadKit
 import SwiftUI
 
-/// One for the app's lifetime, so that what a removal or rename ended with is
-/// still said when the user comes back.
-@MainActor
-enum KeptEdit {
-    /// By monitor: the app has one, tests that run side by side have their own.
-    /// A model holds its monitor, so a key is never used again.
-    private static var kept: [ObjectIdentifier: EntryEdit] = [:]
-
-    static func model(monitor: AgentMonitor) -> EntryEdit {
-        if let edit = kept[ObjectIdentifier(monitor)] { return edit }
-        let edit = EntryEdit(monitor: monitor)
-        kept[ObjectIdentifier(monitor)] = edit
-        return edit
-    }
-}
-
 struct SecretsView: View {
+    let edit: EntryEdit
     @Environment(AgentMonitor.self) private var monitor
     @Environment(ConsoleRouter.self) private var router
     @Environment(\.embeddedCLI) private var cli
@@ -30,7 +15,6 @@ struct SecretsView: View {
     @State private var isLinked = true
 
     var body: some View {
-        let edit = KeptEdit.model(monitor: monitor)
         // "Today" moves on while nothing else changes.
         TimelineView(.periodic(from: .now, by: 10)) { timeline in
             ScrollView {

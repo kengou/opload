@@ -382,12 +382,12 @@ func checkAuditDir() (status, detail string) {
 	}
 	today := fmt.Sprintf("access-%s.log", nowFunc().UTC().Format(time.DateOnly))
 	detail = dir + " (writable)"
-	data, err := readAuditFile(filepath.Join(dir, today))
+	count, err := readAuditFile(filepath.Join(dir, today), nil)
 	if errors.Is(err, errNotRegular) {
 		return statusFail, err.Error() // no entry can be written
 	}
 	if err == nil {
-		detail = fmt.Sprintf("%s (writable, %d entries today)", dir, strings.Count(string(data), "\n"))
+		detail = fmt.Sprintf("%s (writable, %d entries today)", dir, count)
 	}
 	return statusOK, detail
 }

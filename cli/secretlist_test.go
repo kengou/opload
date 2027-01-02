@@ -174,6 +174,29 @@ func TestSecretList_NotKeptBeforeAnApproval(t *testing.T) {
 	}
 }
 
+// Before approval the file may change on every request. Failed attempts must
+// not accumulate errors for all the profiles the agent has ever seen.
+func TestSecretList_FailedApprovalsKeepOnlyCurrentErrors(t *testing.T) {
+	srv := newTestServer(t, "A=op://W/a/f")
+	srv.logOut = io.Discard
+	path := os.Getenv("OPLOAD_PROFILE")
+	stubOnePassword(t, &fakeOnePassword{connectFn: func(context.Context) error { return errNotSignedIn }})
+	for _, ref := range []string{"op://W/a/f", "op://W/b/f"} {
+		profileEditWrite(t, path, "A="+ref+"\n")
+		if resp := srv.handle(agentRequest{Op: agentOpWarm}); resp.ErrorCode != codeNotSignedIn {
+			t.Fatal(resp.ErrorCode)
+		}
+		if len(srv.lastErrors) != 1 || srv.lastErrors[ref].code != codeNotSignedIn {
+			t.Errorf("kept errors for %d references, want just this one", len(srv.lastErrors))
+		}
+	}
+	profileEditWrite(t, path, "A=op://W/c/f\n")
+	srv.holdList(path)
+	if len(srv.lastErrors) != 0 {
+		t.Errorf("kept %d errors outside the approved profile", len(srv.lastErrors))
+	}
+}
+
 // The approval is given with the first request of any kind, and also when the
 // request it was for has ended: from then on the file does not count.
 func TestSecretList_KeptFromTheApprovalOn(t *testing.T) {

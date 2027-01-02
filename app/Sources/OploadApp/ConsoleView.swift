@@ -3,7 +3,21 @@
 import OploadKit
 import SwiftUI
 
+/// Editing notices and a running Doctor check survive switching screens and
+/// closing the window. Their owner is the same app instance as the monitor.
+@MainActor
+struct ConsoleModels {
+    let edit: EntryEdit
+    let doctor: DoctorModel
+
+    init(monitor: AgentMonitor, router: ConsoleRouter) {
+        edit = EntryEdit(monitor: monitor)
+        doctor = DoctorModel(monitor: monitor, router: router)
+    }
+}
+
 struct ConsoleView: View {
+    let models: ConsoleModels
     @Environment(AgentMonitor.self) private var monitor
     @Environment(ConsoleRouter.self) private var router
     @Environment(\.colorScheme) private var scheme
@@ -53,39 +67,46 @@ struct ConsoleView: View {
         }
     }
 
-    private var banner: some View {
-        TimelineView(.periodic(from: .now, by: 10)) { timeline in
-            let banner = ConsoleBanner(
-                state: monitor.state,
-                popover: PopoverModel(
-                    monitor: monitor, now: timeline.date, inSettings: router.screen == .settings,
-                    inSecrets: router.screen == .secrets),
-                lastActionError: monitor.lastActionError, status: monitor.status)
-            if let banner {
-                BannerView(banner: banner) { action in
-                    if action == .addFromOnePassword {
-                        router.addFromOnePassword()
-                    } else if action == .openSettings {
-                        router.choose(.settings)
-                    } else if action == .openSecrets {
-                        router.choose(.secrets)
-                    } else {
-                        Task { await monitor.perform(action) }
-                    }
+    // The banner shows no countdown or activity strip.
+    @ViewBuilder private var banner: some View {
+        let banner = ConsoleBanner(
+            state: monitor.state,
+            popover: PopoverModel(
+                monitor: monitor, now: .now, inSettings: router.screen == .settings,
+                inSecrets: router.screen == .secrets, includeActivity: false),
+            lastActionError: monitor.lastActionError, status: monitor.status)
+        if let banner {
+            BannerView(banner: banner) { action in
+                if action == .addFromOnePassword {
+                    router.addFromOnePassword()
+                } else if action == .openSettings {
+                    router.choose(.settings)
+                } else if action == .openSecrets {
+                    router.choose(.secrets)
+                } else {
+                    Task { await monitor.perform(action) }
                 }
-                .padding(.horizontal, 32)
-                .padding(.top, 20)
             }
+            .padding(.horizontal, 32)
+            .padding(.top, 20)
         }
     }
 
     @ViewBuilder
     private var screen: some View {
         switch router.screen {
-        case .today: TodayView()
-        case .secrets: SecretsView()
-        case .audit: AuditView()
-        case .doctor: DoctorView()
+        // These count reads: without the log they would show none.
+        case .today, .secrets, .audit:
+            if !monitor.hasFullAuditHistory {
+                Text("Reading audit log…").foregroundStyle(.secondary).padding(32)
+            } else if router.screen == .today {
+                TodayView()
+            } else if router.screen == .secrets {
+                SecretsView(edit: models.edit)
+            } else {
+                AuditView()
+            }
+        case .doctor: DoctorView(model: models.doctor)
         case .settings: SettingsView()
         }
     }

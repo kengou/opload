@@ -88,6 +88,28 @@ private struct Fixture {
         #expect(try await fixture.event(after: before))
     }
 
+    @Test func repeatedWatchChecksForReplacementBeforeEventsAreDelivered() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try Data().write(to: fixture.file)
+        #expect(fixture.start())
+        #expect(fixture.start())
+        // All on the main actor, before the queued rename can invalidate the watch.
+        let old = fixture.url.appending(path: "old")
+        try FileManager.default.moveItem(at: fixture.file, to: old)
+        try FileManager.default.createSymbolicLink(at: fixture.file, withDestinationURL: old)
+        #expect(!fixture.start())
+        try FileManager.default.removeItem(at: fixture.file)
+        try Data().write(to: fixture.file)
+        #expect(fixture.start())
+        try fixture.append()
+        #expect(try await fixture.event(after: 0))
+        let before = fixture.events.count
+        try fixture.append()
+        #expect(try await fixture.event(after: before))
+        #expect(fixture.watch.isWatching)
+    }
+
     @Test func aRemovedDirectoryIsReportedAsMissing() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }

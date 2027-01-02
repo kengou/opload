@@ -1256,6 +1256,7 @@ private struct GatedStarter: AgentStarter {
     }
     paths.auditDir = root.appending(path: "default").path(percentEncoded: false)
     let rig = Rig(paths: paths)
+    rig.monitor.setVisible(.console, true)
 
     await rig.monitor.poll()
     #expect(rig.monitor.snapshot.records.map(\.name) == ["FROM_PATHS"])
@@ -1282,6 +1283,7 @@ private struct GatedStarter: AgentStarter {
     var paths = unused
     paths.auditDir = directory.path(percentEncoded: false)
     let rig = Rig(paths: paths)
+    rig.monitor.setVisible(.console, true)
     var seen: [String] = []
     rig.monitor.beforeAuditPoll = { seen.append("before \($0.lastPathComponent)") }
     rig.monitor.afterAuditPoll = { seen.append("after \($0.compactMap(\.name))") }
@@ -1306,6 +1308,66 @@ private struct GatedStarter: AgentStarter {
     #expect(rig.monitor.snapshot.records.compactMap(\.name) == ["OLD", "NEW", "LATER"])
     #expect(seen == [])
     #expect(rig.agent.ops == ["status", "status"])
+}
+
+@Test @MainActor func onlyVisibleScreensKeepAuditHistory() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    for day in ["2026-12-29", "2026-12-30"] {
+        let line = """
+            {"v":1,"ts":"\(day)T11:00:00Z","pid":1,"ppid":1,"pname":"zsh","user":"u","mode":"get","item":"KEY"}
+
+            """
+        try Data(line.utf8).write(to: directory.appending(path: "access-\(day).log"))
+    }
+    let rig = Rig()
+    let entry = FakeTransport.entry("KEY", cachedAt: "2026-12-30T10:00:00Z")
+    rig.agent.running(FakeTransport.status(entries: [entry], auditDir: directory.path(percentEncoded: false)))
+    await rig.monitor.poll()
+    #expect(rig.monitor.snapshot.records.isEmpty)
+    rig.monitor.setVisible(.popover, true)
+    await rig.monitor.poll()
+    #expect(rig.monitor.snapshot.records.count == 1)
+    rig.monitor.setVisible(.console, true)
+    await rig.monitor.poll()
+    #expect(rig.monitor.snapshot.records.count == 2)
+    let released = { [weak oldest = rig.monitor.snapshot.records.first] in oldest == nil }
+    #expect(!released())
+    rig.monitor.setVisible(.popover, false)
+    rig.monitor.setVisible(.console, false)
+    await rig.monitor.poll()
+    #expect(rig.monitor.snapshot.records.isEmpty)
+    #expect(released())
+    rig.monitor.setVisible(.console, true)
+    await rig.monitor.poll()
+    #expect(rig.monitor.snapshot.records.count == 2)
+}
+
+/// A slow agent must not make a day with reads look like one without.
+@Test @MainActor func openingTheWindowReadsTheLogBeforeTheAgentAnswers() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let line = """
+        {"v":1,"ts":"2026-12-30T11:00:00Z","pid":1,"ppid":1,"pname":"zsh","user":"u","mode":"get","item":"KEY"}
+
+        """
+    try Data(line.utf8).write(to: directory.appending(path: "access-2026-12-30.log"))
+    let rig = Rig()
+    rig.agent.running(FakeTransport.status(auditDir: directory.path(percentEncoded: false)))
+    rig.monitor.start()
+    defer { rig.monitor.stop() }
+    await rig.clock.idle()
+    #expect(!rig.monitor.hasFullAuditHistory)
+
+    rig.agent.hold("status")
+    defer { rig.agent.release("status") }
+    rig.monitor.setVisible(.console, true)
+    await rig.agent.arrived("status", count: 2)
+
+    #expect(rig.monitor.hasFullAuditHistory)
+    #expect(rig.monitor.snapshot.records.count == 1)
 }
 
 // MARK: - Polling

@@ -330,6 +330,8 @@ func TestParseSinceDuration(t *testing.T) {
 		{"24h", 24 * time.Hour, false},
 		{"90m", 90 * time.Minute, false},
 		{"0d", 0, true},
+		{"106751d", 106751 * 24 * time.Hour, false},
+		{"106752d", 0, true}, // multiplying by 24h would wrap to a negative duration
 		{"-2d", 0, true},
 		{"xd", 0, true},
 		{"", 0, true},
@@ -344,6 +346,67 @@ func TestParseSinceDuration(t *testing.T) {
 		if !c.wantErr && got != c.want {
 			t.Errorf("parseSinceDuration(%q) = %v, want %v", c.in, got, c.want)
 		}
+	}
+}
+
+func TestReadAuditFile(t *testing.T) {
+	dir := setupTestAuditDir(t)
+	path := filepath.Join(dir, "access-2026-06-11.log")
+	// Keep long rows, skip corrupt ones and still decode a final complete object
+	// without a newline. Doctor counts only the newline-terminated rows.
+	long := strings.Repeat("x", 70_000)
+	data := `{"item":"LONG","error":"` + long + `"}` + "\nmalformed\n" + `{"item":"LAST"}`
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := readAuditFile(path, nil); err != nil || count != 2 {
+		t.Fatalf("count = %d, err = %v, want 2 complete lines", count, err)
+	}
+	got, err := collectAuditEntries(auditFilter{}, goldenTime, io.Discard)
+	if err != nil || len(got) != 2 || got[0].Item != "LONG" || got[0].Error != long || got[1].Item != "LAST" {
+		t.Fatalf("decoded %d entries, err = %v, want LONG then LAST", len(got), err)
+	}
+}
+
+func TestReadAuditFile_SkipsOverlongLineAndResumes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "day.log")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt([]byte("\n{}\n"), maxAuditLineBytes+1); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	visited := 0
+	count, err := readAuditFile(path, func(line []byte) {
+		visited++
+		if len(line) != 3 || string(line) != "{}\n" {
+			t.Errorf("unexpected line of length %d", len(line))
+		}
+	})
+	if err != nil || count != 2 || visited != 1 {
+		t.Fatalf("count = %d, visited = %d, err = %v", count, visited, err)
+	}
+}
+
+func TestCollectAuditEntries_SkipsYesterdayAtUTCMidnight(t *testing.T) {
+	dir := setupTestAuditDir(t)
+	// Yesterday's log cannot be opened, but none of it falls within the query.
+	if err := os.Symlink(filepath.Join(dir, "missing"), filepath.Join(dir, "access-2026-06-10.log")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "access-2026-06-11.log"),
+		[]byte(`{"ts":"2026-06-11T00:00:00Z","item":"NOW"}`+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 6, 11, 1, 0, 0, 0, time.UTC)
+	got, err := collectAuditEntries(auditFilter{since: time.Hour}, now, io.Discard)
+	if err != nil || len(got) != 1 || got[0].Item != "NOW" {
+		t.Fatalf("entries = %+v, err = %v, want NOW", got, err)
 	}
 }
 

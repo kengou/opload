@@ -95,6 +95,35 @@ private func items(_ snapshot: AuditSnapshot) -> [String] {
         #expect(items(snapshot) == ["A", "B"])
     }
 
+    @Test func appendsRespectTimeThenFileOrderWhileReportingOnlyNewRecords() async throws {
+        let dir = try TempDirectory()
+        defer { dir.remove() }
+        let today = "2026-12-30"
+        let yesterday = "2026-12-29"
+        let audit = store(dir.url)
+        try dir.append(one("A"), to: yesterday)
+        try dir.append(one("B") + line("2026-12-30T08:00:00Z", item: "EARLY") + "\n", to: today)
+        let original = await audit.refresh()
+
+        try dir.append(one("C") + "malformed\n", to: today)
+        let latest = await audit.refreshReportingAppended()
+        #expect(items(original) == ["EARLY", "A", "B"])
+        #expect(items(latest.snapshot) == ["EARLY", "A", "B", "C"])
+        #expect(latest.snapshot.undecodableLines == 1)
+        #expect(latest.appended.compactMap(\.name) == ["C"])
+
+        try dir.append(one("D"), to: yesterday)
+        #expect(items(await audit.refresh()) == ["EARLY", "A", "D", "B", "C"])
+        try dir.append(one("E") + line("2026-12-30T07:00:00Z", item: "FIRST") + "\n", to: today)
+        let disordered = await audit.refreshReportingAppended()
+        #expect(items(disordered.snapshot) == ["FIRST", "EARLY", "A", "D", "B", "C", "E"])
+        #expect(disordered.appended.compactMap(\.name) == ["E", "FIRST"])
+
+        try FileManager.default.removeItem(at: dir.file(yesterday))
+        try dir.append(one("F"), to: today)
+        #expect(items(await audit.refresh()) == ["FIRST", "EARLY", "B", "C", "E", "F"])
+    }
+
     @Test func halfWrittenLastLineWaitsForTheRest() async throws {
         let dir = try TempDirectory()
         defer { dir.remove() }
@@ -181,6 +210,49 @@ private func items(_ snapshot: AuditSnapshot) -> [String] {
     }
 
     private func one(_ item: String) -> String { line("2026-12-30T09:00:00Z", item: item) + "\n" }
+
+    @Test func tailOnlyReadsAvoidHistoryAndReportEachAppendOnce() async throws {
+        let dir = try TempDirectory()
+        defer { dir.remove() }
+        let day = "2026-12-30"
+        let audit = store(dir.url)
+        try dir.append(String(repeating: one("OLD"), count: 100), to: day)
+        let initial = await audit.refresh(history: .none, reportAppends: true)
+        #expect(initial.snapshot.records.isEmpty)
+        #expect(initial.appended.isEmpty)
+        #expect(await audit.bytesRead <= 1)
+
+        try dir.append(one("HIDDEN"), to: day)
+        let hidden = await audit.refresh(history: .none, reportAppends: true)
+        #expect(hidden.snapshot.records.isEmpty)
+        #expect(hidden.appended.compactMap(\.name) == ["HIDDEN"])
+        try dir.append(one("OPENING"), to: day)
+        let opened = await audit.refreshReportingAppended()
+        #expect(opened.snapshot.records.count == 102)
+        #expect(opened.appended.compactMap(\.name) == ["OPENING"])
+        try dir.append(one("CLOSING"), to: day)
+        let closed = await audit.refresh(history: .none, reportAppends: true)
+        #expect(closed.snapshot.records.isEmpty)
+        #expect(closed.appended.compactMap(\.name) == ["CLOSING"])
+        #expect(await appended(audit).isEmpty)
+        #expect(await audit.snapshot.records.count == 103)
+    }
+
+    @Test func partialLineAcrossNotificationAndHistoryChanges() async throws {
+        let dir = try TempDirectory()
+        defer { dir.remove() }
+        let audit = store(dir.url)
+        let day = "2026-12-30"
+        try dir.append(one("OLD") + String(one("HALF").prefix(20)), to: day)
+        _ = await audit.refresh(history: .none, reportAppends: false)
+        try dir.append(String(one("HALF").dropFirst(20)) + "bad\n", to: day)
+        let next = await audit.refresh(history: .none, reportAppends: true)
+        #expect(next.appended.compactMap(\.name) == ["HALF"])
+        let open = await audit.refreshReportingAppended()
+        #expect(items(open.snapshot) == ["OLD", "HALF"])
+        #expect(open.snapshot.undecodableLines == 1)
+        #expect(open.appended.isEmpty)
+    }
 
     @Test func theFirstRefreshReportsNothingAndAnAppendIsReportedOnce() async throws {
         let dir = try TempDirectory()

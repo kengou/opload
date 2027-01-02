@@ -45,7 +45,6 @@ public final class ReadNotifications {
             await monitor?.readAuditAppended() ?? []
         }
         monitor.beforeAuditPoll = { [weak self] in self?.follow($0) }
-        monitor.afterAuditPoll = { [weak self] in self?.notifier.received($0) }
         monitor.surfaceOpened = { [weak self] in
             Task { await self?.refreshPermission() }
         }
@@ -120,6 +119,7 @@ public final class ReadNotifications {
     /// Nothing read before now is told of.
     private func start() {
         notifier.start(at: now())
+        monitor.afterAuditPoll = { [weak self] in self?.notifier.received($0) }
         watch = AuditWatch { [weak self] in
             guard let self else { return }
             notifier.hint()
@@ -129,12 +129,13 @@ public final class ReadNotifications {
     }
 
     private func stop() {
+        monitor.afterAuditPoll = nil
         notifier.stop()
         watch?.stop()
         watch = nil
     }
 
-    /// Set up anew each time: the directory, the file or the day may be another.
+    /// Check each time: the directory, the file or the day may be another.
     private func follow(_ directory: URL) {
         watch?.watch(directory: directory, day: now())
     }

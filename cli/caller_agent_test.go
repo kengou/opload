@@ -32,6 +32,27 @@ var callerAgentClaude = callerInfo{
 	PID: 4343, PPID: 4300, Actor: "claude", Via: "release.sh", Context: "in iTerm2", Trace: traceTraced,
 }
 
+// Neither the menu bar's status polls nor a stop request has a caller to log.
+func TestCallerAgent_NoLookupForStatusOrStop(t *testing.T) {
+	srv := newTestServer(t, "A=op://W/a/f")
+	stubAgent(t, srv)
+	parent, trace := cachedParentProcessName, tracePeerFn
+	t.Cleanup(func() { cachedParentProcessName, tracePeerFn = parent, trace })
+	cachedParentProcessName = func() string {
+		t.Error("asked for the client's parent")
+		return ""
+	}
+	tracePeerFn = func(net.Conn) callerInfo {
+		t.Error("traced a peer that is never logged")
+		return callerInfo{}
+	}
+	for _, op := range []string{agentOpStatus, agentOpStop} {
+		if _, err := agentCall(agentRequest{Op: op}, false); err != nil {
+			t.Fatalf("%s: %v", op, err)
+		}
+	}
+}
+
 // callerAgentLiar is what a client can claim, in every spelling it could try.
 const callerAgentLiar = `"client_pid":999999,"client_ppid":999998,"client_pname":"liar",` +
 	`"caller":{"PID":999997,"Actor":"liar"},"actor":"liar","via":"liar","context":"liar","trace":"liar"`

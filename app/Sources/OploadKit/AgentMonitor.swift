@@ -171,8 +171,18 @@ public final class AgentMonitor {
     /// Goes up each time an agent answers that was not the one known before:
     /// after none could be asked, or with another pid.
     public private(set) var agentsSeen = 0
-    /// The audit log as of the last poll.
+    /// The history needed by the visible screens, as of the last poll.
     public private(set) var snapshot: AuditSnapshot
+    /// An empty snapshot before the first visible poll does not mean zero reads.
+    private var loadedHistory = AuditStore.History.none
+    public var hasFullAuditHistory: Bool {
+        if case .all = loadedHistory { return true }
+        return false
+    }
+    var hasPopoverHistory: Bool {
+        if case .none = loadedHistory { return false }
+        return true
+    }
     public private(set) var lastActionError: ActionError?
     /// A `warm` is on its way or waiting.
     public private(set) var isLoading = false
@@ -330,7 +340,10 @@ public final class AgentMonitor {
         timer = Task { [weak self, clock, paths] in
             // Loaded before the first system event, which has no time for it.
             _ = try? await paths.info()
+            guard !Task.isCancelled else { return }
             if pollingFirst {
+                // The log first: a slow agent must not keep a screen from its history.
+                await self?.readAuditLog()
                 await self?.poll()
             }
             while !Task.isCancelled {
@@ -415,7 +428,11 @@ public final class AgentMonitor {
     }
 
     private func readAuditLog() async {
-        guard let log = await auditLog() else { return }
+        guard let log = await auditLog() else {
+            // There is no directory to read. The monitor reports the path error.
+            loadedHistory = auditHistory
+            return
+        }
         beforeAuditPoll?(URL(filePath: log.directory, directoryHint: .isDirectory))
         let appended = await read(log.store)
         afterAuditPoll?(appended)
@@ -442,12 +459,27 @@ public final class AgentMonitor {
         return auditStore
     }
 
+    /// The icon uses only status. Drop history on the next hidden poll so a
+    /// quick close and reopen can still use the same records.
+    private var auditHistory: AuditStore.History {
+        if visible.contains(.console) { return .all }
+        if visible.contains(.popover), let status, status.entries.contains(where: \.fresh),
+            let start = status.entries.compactMap({ $0.cachedAt.flatMap(RFC3339.date) }).min()
+        {
+            return .since(start)
+        }
+        return .none
+    }
+
     /// The only call of the store: whatever reads, nothing appended is lost.
     private func read(_ store: AuditStore) async -> [AuditRecord] {
-        let (read, appended) = await store.refreshReportingAppended()
+        let history = auditHistory
+        let (read, appended) = await store.refresh(history: history, reportAppends: afterAuditPoll != nil)
+        guard store === auditStore?.store else { return [] }
         if read != snapshot {
             snapshot = read
         }
+        loadedHistory = history
         return appended
     }
 

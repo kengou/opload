@@ -256,7 +256,9 @@ func profileTitles(content string) map[string]string {
 			continue
 		}
 		name, _, _ := strings.Cut(strings.TrimPrefix(s, "export "), "=")
-		titles[strings.TrimSpace(name)] = title
+		// Held titles outlive this parse. Don't retain another copy of the
+		// entire profile through a name or title substring.
+		titles[strings.Clone(strings.TrimSpace(name))] = strings.Clone(title)
 	}
 	return titles
 }

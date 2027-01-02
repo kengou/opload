@@ -124,6 +124,21 @@ func configPassesTheValueAsOneArgument(_ key: ConfigKey, name: String) async thr
     #expect(paths.auditDir == "/a")
 }
 
+@Test(arguments: [1, 2])
+func excessiveOutputOnEitherPipeIsRejected(_ descriptor: Int) async throws {
+    let fake = try FakeBundle(script: "exec head -c 1048577 /dev/zero >&\(descriptor)")
+    defer { fake.remove() }
+
+    #expect(await failure { try await fake.cli.unsetConfig(key: .account) } == .badOutput(stderr: ""))
+}
+
+@Test func bothPipesCanCloseBeforeTheCommandExits() async throws {
+    let fake = try FakeBundle(script: "exec 1>&- 2>&-; sleep 0.1; exit 7")
+    defer { fake.remove() }
+
+    #expect(await failure { _ = try await fake.cli.paths() } == .failed(status: 7, stderr: ""))
+}
+
 // MARK: - Failures
 
 @Test func failedStartWithJSONIsTheResult() async throws {

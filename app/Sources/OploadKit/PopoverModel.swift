@@ -129,7 +129,7 @@ public struct PopoverModel: Equatable, Sendable {
     public private(set) var blockedLine: String?
 
     public init(
-        state: MonitorState, status: AgentStatus?, snapshot: AuditSnapshot, now: Date,
+        state: MonitorState, status: AgentStatus?, snapshot: AuditSnapshot?, now: Date,
         canCancel: Bool = false, offeredAction: OfferedAction? = nil, needsRestart: Bool = false,
         route: Route = .load, lastActionError: ActionError? = nil, isLoading: Bool = false,
         ownRequests: Set<String> = [], promptOpen: Bool? = nil, loadWasCancelled: Bool = false,
@@ -331,7 +331,7 @@ public struct PopoverModel: Equatable, Sendable {
         return "Kept \(kept(status.ttlSeconds > 0 ? status.ttlSeconds : defaultKept)). \(approval)"
     }
 
-    private mutating func showLoaded(status: AgentStatus?, snapshot: AuditSnapshot, now: Date, isLoading: Bool) {
+    private mutating func showLoaded(status: AgentStatus?, snapshot: AuditSnapshot?, now: Date, isLoading: Bool) {
         title = "Loaded"
         // With a profile that cannot be read there is nothing to load it from.
         missing = Self.missing(status, isLoading: isLoading || status?.profileCannotBeRead == true)
@@ -343,6 +343,10 @@ public struct PopoverModel: Equatable, Sendable {
         let differ = expiries.count > 1 && expiries[expiries.count - 1].timeIntervalSince(expiries[0]) > 60
         if let next = expiries.first {
             subtitle = "\(differ ? "Next one forgets" : "Forgets") in \(Self.left(next.timeIntervalSince(now)))"
+        }
+        guard let snapshot else {
+            footer = .note("Reading audit log…")
+            return
         }
         guard let model = StripModel(status: status, snapshot: snapshot, now: now) else { return }
 
@@ -363,7 +367,7 @@ public struct PopoverModel: Equatable, Sendable {
                 + "\(differ ? "last expiry" : "forgets") at \(forgotten)\(day)")
 
         // Only a read the strip counts, so that the two agree.
-        if let last = snapshot.lastRead, last.date >= model.start, let name = last.displayName {
+        if let last = model.lastRead, let name = last.displayName {
             footer = .lastRead(
                 caller: last.caller.name, name: name, ago: Self.ago(now.timeIntervalSince(last.date)),
                 traced: last.caller.traced)
@@ -487,9 +491,13 @@ extension PopoverModel {
     /// itself which settings are not in use yet: `inSettings` leaves that out. So
     /// does `inSecrets` with a changed profile file.
     @MainActor
-    public init(monitor: AgentMonitor, now: Date, inSettings: Bool = false, inSecrets: Bool = false) {
+    public init(
+        monitor: AgentMonitor, now: Date, inSettings: Bool = false, inSecrets: Bool = false,
+        includeActivity: Bool = true
+    ) {
         self.init(
-            state: monitor.state, status: monitor.status, snapshot: monitor.snapshot, now: now,
+            state: monitor.state, status: monitor.status,
+            snapshot: includeActivity && monitor.hasPopoverHistory ? monitor.snapshot : nil, now: now,
             canCancel: monitor.canCancel, offeredAction: monitor.offeredAction, needsRestart: monitor.needsRestart,
             route: monitor.route, lastActionError: monitor.lastActionError, isLoading: monitor.isLoading,
             ownRequests: monitor.ownRequests, promptOpen: monitor.promptIsOpen,
